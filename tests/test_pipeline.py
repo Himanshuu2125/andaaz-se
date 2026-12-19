@@ -68,6 +68,13 @@ def test_numbers_must_match():
     assert out["ingredients"][0]["amount"] == "ask Dadi" and "could not be sure" in out["ask_dadi"][0]["why"]
 
 
+def test_her_unit_wins():
+    milk = ing("milk", 1, 1, "litre", said("0:30", "वन किलो दूध"))
+    assert r.agrees(r.her_unit(milk)) and r.her_unit(milk)["unit"] == "kg"
+    for bad in (ing("x", 2, 2, "cup", said("0:30", "दो मिनट")), ing("x", 3, 3, "cup", said("0:30", "डेढ़ कप")), ing("x", 1.5, 10, "tbsp", said("0:30", "डेढ़ कप"))):
+        assert not r.agrees(r.her_unit(bad)), bad
+
+
 def test_not_and_captions():
     assert r.find_quote("नमक डालना है", 5, W("नमक नहीं डालना है", 5), []) is None, "she said not to"
     caption = [{"kind": "caption", "time": "1:01", "quote": "1/2 cup"}]

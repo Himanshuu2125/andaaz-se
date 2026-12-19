@@ -5,7 +5,7 @@ close looks, gives it a real timestamp, and puts everything doubtful in recipe["
 """
 import re, unicodedata
 from difflib import SequenceMatcher
-from typing import Literal, Optional
+from typing import Literal, Optional, get_args
 
 from pydantic import BaseModel, Field
 
@@ -130,6 +130,14 @@ def agrees(i):
     return said(i["min"]) and said(i["max"])
 
 
+def her_unit(i):
+    """The AI sometimes tidies "one kilo of milk" into 1 litre. Same number, other unit: use the unit she said."""
+    units = {unit for e in i["evidence"] if e["kind"] == "said" for n, unit in amounts(e["quote"]) if n in (i["min"], i["max"])}
+    if len(units) == 1 and (unit := units.pop()) in get_args(Unit):
+        return {**i, "unit": unit}
+    return i
+
+
 def seconds(stamp):
     m, s = str(stamp).split(":")[-2:]
     return int(m) * 60 + float(s)
@@ -245,6 +253,8 @@ def finish(draft, words, relisten, closeups, moments):
             i["source"] = "caption"
         else:  # a number nobody said or showed
             i["source"], i["min"], i["max"] = "unknown", None, None
+        if i["source"] == "said" and not agrees(i):
+            i = her_unit(i)
         wrong = i["source"] == "said" and not agrees(i)
         if wrong:  # better no amount than one she did not say
             i["source"], i["min"], i["max"] = "unknown", None, None
