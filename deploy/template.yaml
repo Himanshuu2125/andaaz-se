@@ -1,0 +1,109 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Andaaz Se. One Lambda function serves the site and reads the videos, behind an HTTP API.
+Parameters:
+  Image: {Type: String, Description: Container image address in Amazon ECR}
+  Bucket: {Type: String, Description: Private S3 bucket for videos and recipes}
+  Sample: {Type: String, Default: "", Description: Id of the recipe anyone can open from the home page}
+  PerPerson: {Type: Number, Default: 3, Description: Videos one person can add in a day}
+  Everyone: {Type: Number, Default: 15, Description: Videos everyone together can add in a day}
+  GeminiKeyParam: {Type: String, Default: /andaaz-se/gemini-key, Description: SecureString parameter holding the Gemini key}
+Resources:
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: sts:AssumeRole}]
+      Policies:
+        - PolicyName: andaaz-se
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - {Effect: Allow, Action: [logs:CreateLogStream, logs:PutLogEvents], Resource: !Sub "${Logs.Arn}"}
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: [!Sub "arn:aws:s3:::${Bucket}/videos/*", !Sub "arn:aws:s3:::${Bucket}/results/*", !Sub "arn:aws:s3:::${Bucket}/transcripts/*", !Sub "arn:aws:s3:::${Bucket}/uploads/*"]
+              - {Effect: Allow, Action: s3:DeleteObject, Resource: !Sub "arn:aws:s3:::${Bucket}/uploads/*"}
+              - {Effect: Allow, Action: s3:ListBucket, Resource: !Sub "arn:aws:s3:::${Bucket}"}   # so a missing recipe reads as missing, not refused
+              - {Effect: Allow, Action: [transcribe:StartTranscriptionJob, transcribe:GetTranscriptionJob], Resource: !Sub "arn:aws:transcribe:${AWS::Region}:${AWS::AccountId}:transcription-job/*"}
+              - {Effect: Allow, Action: ssm:GetParameter, Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${GeminiKeyParam}"}
+              - {Effect: Allow, Action: lambda:InvokeFunction, Resource: !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:andaaz-se"}
+              - {Effect: Allow, Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query], Resource: !GetAtt Table.Arn}
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      KeySchema: [{AttributeName: who, KeyType: HASH}, {AttributeName: what, KeyType: RANGE}]
+      AttributeDefinitions: [{AttributeName: who, AttributeType: S}, {AttributeName: what, AttributeType: S}]
+      TimeToLiveSpecification: {AttributeName: gone_after, Enabled: true}
+  People:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: andaaz-se
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      Policies: {PasswordPolicy: {MinimumLength: 10, RequireLowercase: true, RequireNumbers: true, RequireUppercase: false, RequireSymbols: false}}
+      AccountRecoverySetting: {RecoveryMechanisms: [{Name: verified_email, Priority: 1}]}
+  Domain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties: {Domain: !Sub "andaaz-se-${AWS::AccountId}", UserPoolId: !Ref People, ManagedLoginVersion: 2}
+  Client:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref People
+      ClientName: site
+      GenerateSecret: false
+      SupportedIdentityProviders: [COGNITO]
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email, aws.cognito.signin.user.admin]
+      CallbackURLs: [!Sub "${Api.ApiEndpoint}/", "http://localhost:8000/"]
+      LogoutURLs: [!Sub "${Api.ApiEndpoint}/", "http://localhost:8000/"]
+      AccessTokenValidity: 8
+      TokenValidityUnits: {AccessToken: hours}
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+  Look:
+    Type: AWS::Cognito::ManagedLoginBranding
+    Properties: {UserPoolId: !Ref People, ClientId: !Ref Client, UseCognitoProvidedValues: true}
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /aws/lambda/andaaz-se, RetentionInDays: 14}
+  Function:
+    Type: AWS::Lambda::Function
+    DependsOn: Logs
+    Properties:
+      FunctionName: andaaz-se
+      PackageType: Image
+      Code: {ImageUri: !Ref Image}
+      Architectures: [arm64]
+      Role: !GetAtt Role.Arn
+      MemorySize: 3008
+      Timeout: 1800
+      EphemeralStorage: {Size: 2048}
+      Environment:
+        Variables: {BUCKET: !Ref Bucket, GEMINI_KEY_PARAM: !Ref GeminiKeyParam, RESULTS: /tmp/results, TABLE: !Ref Table, SAMPLE: !Ref Sample, PER_PERSON: !Ref PerPerson, EVERYONE: !Ref Everyone,
+                    SIGNIN: !Sub "https://${Domain}.auth.${AWS::Region}.amazoncognito.com", SIGNIN_CLIENT: !Ref Client}
+  Retries:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties: {FunctionName: !Ref Function, Qualifier: $LATEST, MaximumRetryAttempts: 0}
+  Api:
+    Type: AWS::ApiGatewayV2::Api
+    Properties: {Name: andaaz-se, ProtocolType: HTTP}
+  Integration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties: {ApiId: !Ref Api, IntegrationType: AWS_PROXY, IntegrationUri: !GetAtt Function.Arn, PayloadFormatVersion: "2.0"}
+  Route:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref Api, RouteKey: $default, Target: !Sub "integrations/${Integration}"}
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties: {ApiId: !Ref Api, StageName: $default, AutoDeploy: true, DefaultRouteSettings: {ThrottlingBurstLimit: 20, ThrottlingRateLimit: 10}}
+  Permission:
+    Type: AWS::Lambda::Permission
+    Properties: {FunctionName: !Ref Function, Action: lambda:InvokeFunction, Principal: apigateway.amazonaws.com, SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*"}
+Outputs:
+  Site: {Value: !GetAtt Api.ApiEndpoint}
+  Signin: {Value: !Sub "https://${Domain}.auth.${AWS::Region}.amazoncognito.com"}
+  SigninClient: {Value: !Ref Client}
+  Table: {Value: !Ref Table}

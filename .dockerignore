@@ -1,0 +1,7 @@
+*
+!andaaz
+!web
+!app.py
+!requirements.txt
+!deploy/Dockerfile
+**/__pycache__

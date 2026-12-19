@@ -10,10 +10,11 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 Unit = Literal["tsp", "tbsp", "cup", "katori", "glass", "ladle", "handful", "pinch", "g", "kg", "ml", "litre", "piece", "none"]
-ML = {"tsp": 5, "tbsp": 15, "ml": 1, "litre": 1000}
 VESSELS = {"cup": "कप", "katori": "कटोरी", "glass": "गिलास", "ladle": "कड़छी"}  # size differs in every home
 NUMBERS = {"आधा": .5, "आधी": .5, "आधे": .5, "पौन": .75, "पौना": .75, "डेढ": 1.5, "ढाई": 2.5, "दो": 2, "तीन": 3, "चार": 4, "पाच": 5,
-           "पाँच": 5, "पांच": 5, "छह": 6, "छः": 6, "छ": 6, "सात": 7, "आठ": 8, "नौ": 9, "दस": 10, "सवा": None, "साढे": None, "पौने": None}
+           "पाँच": 5, "पांच": 5, "छह": 6, "छः": 6, "छ": 6, "सात": 7, "आठ": 8, "नौ": 9, "दस": 10, "छे": 6,
+           "वन": 1, "टू": 2, "थ्री": 3, "फोर": 4, "फाइव": 5, "हाफ": .5,  # English numbers, common in Hindi speech
+           "सवा": None, "साढे": None, "पौने": None}
 MEASURES = set("कप चम्मच चमच कटोरी गिलास किलो ग्राम लीटर मुट्ठी चुटकी कडछी".split())
 NEAR = 8  # seconds between a claim and the moment that proves it
 
@@ -42,6 +43,7 @@ class Ingredient(BaseModel):
 class Step(BaseModel):
     text: str = Field(description="Simple English a beginner can follow")
     done_when: Optional[Claim] = Field(description="Her own sign that this step is finished, null if she gives none")
+    safety: str = Field(description="General kitchen safety a beginner needs at this step, or empty. The only place for knowledge that is not from the video")
     evidence: list[Evidence]
 
 
@@ -50,6 +52,7 @@ class Doubt(BaseModel):
     why: str = Field(description="One short sentence: what is unclear")
     our_guess: str = Field(description="Best guess, or empty")
     question_hi: str = Field(description="One short simple Hindi question for her")
+    question_en: str = Field(description="The same question in English")
     evidence: list[Evidence]
 
 
@@ -149,12 +152,17 @@ def amount_text(i):
         return "ask Dadi"
     span = number(i["min"]) if i["min"] == i["max"] else f"{number(i['min'])} to {number(i['max'])}"
     unit = "" if i["unit"] in ("none", "piece") else " " + i["unit"]
+    if i["unit"] in ("cup", "katori", "ladle", "handful", "litre", "glass", "pinch") and i["max"] > 1:
+        unit += "es" if i["unit"] in ("glass", "pinch") else "s"
     return ("about " if i["source"] == "seen" else "") + span + unit
 
 
-def set_ml(i, vessels):
-    size = ML.get(i["unit"]) or vessels.get(i["unit"])
-    i["ml"] = [round(i["min"] * size), round(i["max"] * size)] if size and i["min"] is not None else None
+def kept(draft, words, relisten, closeups, moments):
+    """Share of the draft's evidence that the code could prove. Used to choose between two drafts."""
+    looked = [seconds(c["time"]) for c in closeups] + [seconds(m["t"]) for m in moments]
+    lists = [x["evidence"] for x in [draft["title"], *draft["ingredients"], *draft["steps"], *draft["notes"], *draft["doubts"]]]
+    total = sum(map(len, lists))
+    return sum(len(check(e, words, relisten, looked)) for e in lists) / total if total else 0
 
 
 def finish(draft, words, relisten, closeups, moments):
@@ -164,11 +172,11 @@ def finish(draft, words, relisten, closeups, moments):
     claim = lambda c: {"text": c["text"], "evidence": ok(c["evidence"])}
     doubts = []
 
-    def doubt(kind, about, why, question, evidence, guess=""):
+    def doubt(kind, about, why, question, english, evidence, guess=""):
         same = next((d for d in doubts if d["about"] == about and d["kind"] == kind), None)
         if same is None:
             doubts.append({"id": f"q{len(doubts) + 1}", "kind": kind, "about": about, "why": why,
-                           "our_guess": guess, "question_hi": question, "evidence": evidence})
+                           "our_guess": guess, "question_hi": question, "question_en": english, "evidence": evidence})
 
     ingredients = []
     for i in draft["ingredients"]:
@@ -189,7 +197,6 @@ def finish(draft, words, relisten, closeups, moments):
         else:  # a number nobody said or showed
             i["source"], i["min"], i["max"] = "unknown", None, None
         i["amount"] = amount_text(i)
-        set_ml(i, {})
         ingredients.append(i)
 
         own = next((d for d in draft["doubts"] if d["about"].lower() == i["name"].lower()), None)
@@ -201,6 +208,7 @@ def finish(draft, words, relisten, closeups, moments):
                    "unknown": "She never says the amount and it is not clear in the video."}[i["source"]]
             doubt("amount", i["name"], own["why"] if own else why,
                   own["question_hi"] if own else f"{i['name_hi']}: कितनी मात्रा डाली थी?",
+                  own["question_en"] if own else f"How much {i['name'].lower()} did you add?",
                   i["evidence"], "" if i["min"] is None else i["amount"])
 
     for unit, hindi in VESSELS.items():
@@ -208,45 +216,26 @@ def finish(draft, words, relisten, closeups, moments):
         if used:
             doubt("vessel", unit, f"Every home's {unit} is a different size. Used for: {', '.join(i['name'] for i in used)}.",
                   f"आपके {hindi} में कितने बड़े चम्मच पानी आता है?" if unit in ("cup", "glass") else
-                  f"आपकी {hindi} में कितने बड़े चम्मच पानी आता है?", [e for i in used for e in i["evidence"][:1]])
+                  f"आपकी {hindi} में कितने बड़े चम्मच पानी आता है?",
+                  f"How many tablespoons of water fill your {unit}?", [e for i in used for e in i["evidence"][:1]])
 
     names = {i["name"].lower() for i in ingredients}
     for d in draft["doubts"]:
         if d["about"].lower() not in names:
-            doubt("other", d["about"], d["why"], d["question_hi"], ok(d["evidence"]), d["our_guess"])
+            doubt("other", d["about"], d["why"], d["question_hi"], d["question_en"], ok(d["evidence"]), d["our_guess"])
 
     steps = []
     for n, s in enumerate(draft["steps"], 1):
-        s = {"n": n, "text": s["text"], "evidence": ok(s["evidence"]),
+        s = {"n": n, "text": s["text"], "evidence": ok(s["evidence"]), "safety": s["safety"],
              "done_when": claim(s["done_when"]) if s["done_when"] else None}
         if s["done_when"] and not s["done_when"]["evidence"]:
             s["done_when"] = None  # an invented sign of doneness is worse than none
         if not s["evidence"]:
             doubt("step", f"step {n}", f"We could not find this in the video: {s['text']}",
-                  "क्या यह कदम सही है?", [], s["text"])
+                  "क्या यह कदम सही है?", "Is this step right?", [], s["text"])
         steps.append(s)
     return {"title": claim(draft["title"]), "ingredients": ingredients, "steps": steps,
-            "notes": [c for c in map(claim, draft["notes"]) if c["evidence"]], "vessels_ml": {}, "ask_dadi": doubts}
-
-
-def dadi_answered(recipe, doubt_id, answer, low=None, high=None, unit=None):
-    """Put her reply into the recipe and close that question."""
-    d = next(x for x in recipe["ask_dadi"] if x["id"] == doubt_id)
-    proof = {"kind": "dadi", "t": None, "time": None, "quote": answer.strip()}
-    if d["kind"] == "vessel":
-        if not low:
-            raise ValueError("vessel size in ml is needed")
-        recipe["vessels_ml"][d["about"]] = low
-    elif d["kind"] == "amount":
-        i = next(x for x in recipe["ingredients"] if x["name"] == d["about"])
-        i.update(source="dadi", amount=answer.strip(), min=low, max=high if high is not None else low, unit=unit or "none")
-        i["evidence"].insert(0, proof)
-    else:
-        recipe["notes"].append({"text": f"{d['about']}: {answer.strip()}", "evidence": [proof]})
-    for i in recipe["ingredients"]:
-        set_ml(i, recipe["vessels_ml"])
-    recipe["ask_dadi"] = [x for x in recipe["ask_dadi"] if x["id"] != doubt_id]
-    return recipe
+            "notes": [c for c in map(claim, draft["notes"]) if c["evidence"]], "ask_dadi": doubts}
 
 
 def all_evidence(recipe):
