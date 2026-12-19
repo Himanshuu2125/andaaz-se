@@ -5,7 +5,7 @@ Parameters:
   Bucket: {Type: String, Description: Private S3 bucket for videos and recipes}
   Sample: {Type: String, Default: "", Description: Id of the recipe anyone can open from the home page}
   PerPerson: {Type: Number, Default: 3, Description: Videos one person can add in a day}
-  Everyone: {Type: Number, Default: 15, Description: Videos everyone together can add in a day}
+  Everyone: {Type: Number, Default: 10, Description: Videos everyone together can add in a day}
   GeminiKeyParam: {Type: String, Default: /andaaz-se/gemini-key, Description: SecureString parameter holding the Gemini key}
 Resources:
   Role:

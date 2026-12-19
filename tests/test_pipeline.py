@@ -55,10 +55,23 @@ def test_numbers_must_match():
     assert r.find_quote("ब्राउन शुगर ये ढाई कप ली है", 30, TALK, []) is None, "changed number"
     assert r.numbers("पाँच-छह इलायची") == [5, 6] and r.numbers("1,500 ग्राम") == [1500] and r.numbers("एक कप") == [1] and r.numbers("वन किलो दूध") == [1]
     assert not r.has_amount("थोड़ा सा सिरका") and not r.has_amount("एक बार चलाओ")
+    assert r.amounts("एक हज़ार पाँच सौ ग्राम") == [(1500, "g")] and r.amounts("साढ़े तीन कप") == [(3.5, "cup")] and r.amounts("1/2 cup") == [(.5, "cup")]
+    assert r.amounts("दो बड़े चम्मच") == [(2, "spoon")] and r.amounts("पाव किलो") == [(.25, "kg")] and r.numbers("बारह काजू") == [12]
+    for lo, hi, unit, quote, right in (
+            (1.5, 1.5, "cup", "डेढ़ कप", True), (1.5, 1.5, "tbsp", "डेढ़ कप", False), (1.5, 10, "cup", "डेढ़ कप", False),
+            (7, 7, "cup", "साढ़े तीन कप", False), (2, 2, "cup", "दो मिनट", False), (1, 1, "piece", "एक प्याज", True), (500, 500, "g", "पाँच सौ ग्राम", True),
+            (1.5, 1.5, "kg", "एक हज़ार पाँच सौ ग्राम", True), (2, 3, "tbsp", "दो तीन चम्मच", True), (5, 6, "piece", "पाँच-छह इलायची", True)):
+        assert r.agrees(ing("x", lo, hi, unit, said("0:30", quote))) == right, (lo, hi, unit, quote)
     d = json.loads(json.dumps(DRAFT))
     d["ingredients"], d["doubts"] = [ing("sugar", 3, 3, "cup", said("0:30", "डेढ़ कप ली है"))], []
-    q = [x for x in r.finish(d, TALK, [], [], [])["ask_dadi"] if x["kind"] == "amount"]
-    assert len(q) == 1 and "does not match" in q[0]["why"]
+    out = r.finish(d, TALK, [], [], [])
+    assert out["ingredients"][0]["amount"] == "ask Dadi" and "could not be sure" in out["ask_dadi"][0]["why"]
+
+
+def test_not_and_captions():
+    assert r.find_quote("नमक डालना है", 5, W("नमक नहीं डालना है", 5), []) is None, "she said not to"
+    caption = [{"kind": "caption", "time": "1:01", "quote": "1/2 cup"}]
+    assert r.check(caption, [], [], [], ["1/2 Cup"]) and not r.check(caption, [], [], [], ["9 cups"])
 
 
 def test_every_doubt_is_asked():
@@ -117,7 +130,7 @@ def test_full_run_and_cache():
         def __getattr__(self, _):
             return lambda *a, **k: None
     gemini.ask, aws.client = fake, lambda _: S3()
-    aws.transcribe = lambda v, j: W("अब इतना सा घी 1.5 कप", 2)
+    aws.transcribe = lambda v, j: W("अब इतना सा घी 1.5 कप और फिर थोड़ा चलाते रहना है", 2)
     draft = {"title": {"text": "t", "evidence": [seen("0:02")]}, "notes": [], "doubts": [], "steps": [],
              "ingredients": [ing("ghee", 1.5, 1.5, "cup", said("0:03", "डेढ़ कप घी"))]}
     writer.write = lambda evidence: {"first": draft, "problems": [], "second": None}
@@ -153,7 +166,9 @@ def test_schemas_are_self_contained():
 def test_app_guards():
     saved = {}
     aws.load_json, aws.save_json = saved.get, saved.__setitem__
-    people.who, people.owns = {"good": "amma"}.get, lambda person, job: job.endswith("ef")
+    started = set()
+    people.who = {"good": "amma"}.get
+    people.claim = lambda person, job: None if not job.endswith("ef") else job not in started and not started.add(job)
     post = lambda path, body, token="Bearer good": app.answer("POST", path, json.dumps(body).encode(), token)[0]
     mine = {"id": "web-0123456789abcdef"}
     assert post("/api/upload", {}, "") == post("/api/upload", {}, "Bearer bad") == post("/api/start", mine, "") == 401

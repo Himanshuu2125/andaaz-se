@@ -7,7 +7,7 @@ GET  /api/mine          signed in: their recipes and how many videos they have l
 POST /api/upload        signed in: counts one video, and gives a one-time form that puts it straight into S3
 POST /api/start         signed in: turns that video into a recipe in the background
 """
-import base64, json, mimetypes, os, re, secrets, tempfile, threading
+import base64, json, mimetypes, os, re, secrets, shutil, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -35,6 +35,10 @@ def good_id(job):
     return job
 
 
+def say(job, stage, **more):
+    aws.save_json(f"results/{job}/status.json", {"stage": stage, "at": int(time.time()), **more})
+
+
 def link(key):
     return aws.client("s3").generate_presigned_url("get_object", Params={"Bucket": aws.BUCKET, "Key": key}, ExpiresIn=3600)
 
@@ -45,6 +49,8 @@ def recipe(job):
         status = aws.load_json(f"results/{job}/status.json")
         if not status:
             raise Refused(404, "We could not find that recipe.")
+        if status["stage"] != "failed" and time.time() - status["at"] > 31 * 60:  # longer than the job is allowed to run
+            return {"stage": "failed", "why": "It took too long."}
         return status
     return {"stage": "done", **done, "video": link(f"videos/{job}.mp4"),
             "photos": {p: link(f"results/{job}/{p}") for p in done["photos"]}}
@@ -67,31 +73,39 @@ def upload(person, body):
 
 def start(person, body):
     job = good_id(body.get("id"))
-    if not people.owns(person, job):
+    first = people.claim(person, job)
+    if first is None:
         raise Refused(404, "We could not find that video.")
-    if aws.load_json(f"results/{job}/status.json"):
-        return {"id": job}  # already started, a second click must not run it twice
-    aws.save_json(f"results/{job}/status.json", {"stage": "prepare"})
+    if not first:
+        return {"id": job}  # a second click must not run it twice
+    say(job, "prepare")
     if LAMBDA:
-        aws.client("lambda").invoke(FunctionName=LAMBDA, InvocationType="Event", Payload=json.dumps({"job": job, "person": person}))
+        try:
+            aws.client("lambda").invoke(FunctionName=LAMBDA, InvocationType="Event", Payload=json.dumps({"job": job, "person": person}))
+        except Exception:
+            say(job, "failed")
+            raise
     else:
         threading.Thread(target=work, args=(job, person), daemon=True).start()
     return {"id": job}
 
 
 def work(job, person):
-    def tell(stage):
-        aws.save_json(f"results/{job}/status.json", {"stage": stage})
     s3 = aws.client("s3")
     try:
         with tempfile.TemporaryDirectory() as d:
             s3.download_file(aws.BUCKET, f"uploads/{job}", f"{d}/video")
-            done = pipeline.main(f"{d}/video", job, tell)
+            done = pipeline.main(f"{d}/video", job, lambda stage: say(job, stage))
         people.name_recipe(person, job, done["recipe"]["title"]["text"])
         s3.delete_object(Bucket=aws.BUCKET, Key=f"uploads/{job}")  # the converted copy in videos/ is the one we keep
+    except pipeline.CannotRead as e:
+        say(job, "failed", why=str(e))
     except Exception as e:
         log(f"{job} failed: {type(e).__name__}: {e}")
-        aws.save_json(f"results/{job}/status.json", {"stage": "failed"})
+        say(job, "failed")
+    finally:
+        if LAMBDA:  # the next run may reuse this machine, so leave no family video on it
+            shutil.rmtree(pipeline.RESULTS / job, ignore_errors=True)
 
 
 def page(path):

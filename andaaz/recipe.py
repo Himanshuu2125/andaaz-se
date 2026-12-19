@@ -11,10 +11,16 @@ from pydantic import BaseModel, Field
 
 Unit = Literal["tsp", "tbsp", "cup", "katori", "glass", "ladle", "handful", "pinch", "g", "kg", "ml", "litre", "piece", "none"]
 VESSELS = {"cup": "कप", "katori": "कटोरी", "glass": "गिलास", "ladle": "कड़छी"}  # size differs in every home
-NUMBERS = {"आधा": .5, "आधी": .5, "आधे": .5, "पौन": .75, "पौना": .75, "डेढ": 1.5, "ढाई": 2.5, "दो": 2, "तीन": 3, "चार": 4, "पाच": 5,
-           "पाँच": 5, "पांच": 5, "छह": 6, "छः": 6, "छ": 6, "सात": 7, "आठ": 8, "नौ": 9, "दस": 10, "छे": 6,
-           "वन": 1, "टू": 2, "थ्री": 3, "फोर": 4, "फाइव": 5, "हाफ": .5,  # English numbers, common in Hindi speech
-           "सवा": None, "साढे": None, "पौने": None}
+NUMBERS = {"पाव": .25, "आधा": .5, "आधी": .5, "आधे": .5, "हाफ": .5, "पौन": .75, "पौना": .75, "एक": 1, "वन": 1, "डेढ": 1.5, "दो": 2, "टू": 2, "ढाई": 2.5,
+           "तीन": 3, "थ्री": 3, "चार": 4, "फोर": 4, "पाच": 5, "पाँच": 5, "पांच": 5, "फाइव": 5, "छह": 6, "छः": 6, "छ": 6, "छे": 6, "सात": 7, "आठ": 8, "नौ": 9,
+           "दस": 10, "ग्यारह": 11, "बारह": 12, "तेरह": 13, "चौदह": 14, "पंद्रह": 15, "पन्द्रह": 15, "सोलह": 16, "सत्रह": 17, "अठारह": 18, "उन्नीस": 19,
+           "बीस": 20, "पच्चीस": 25, "तीस": 30, "चालीस": 40, "पचास": 50, "साठ": 60, "सत्तर": 70, "अस्सी": 80, "नब्बे": 90}
+MORE = {"साढे": .5, "सवा": .25, "पौने": -.25}  # साढ़े तीन is 3.5, सवा दो is 2.25, पौने दो is 1.75
+TIMES = {"सौ": 100, "हजार": 1000}
+UNITS = {"कप": "cup", "चम्मच": "spoon", "चमच": "spoon", "कटोरी": "katori", "गिलास": "glass", "किलो": "kg", "ग्राम": "g", "लीटर": "litre", "मुट्ठी": "handful",
+         "चुटकी": "pinch", "कडछी": "ladle", "cup": "cup", "cups": "cup", "tsp": "spoon", "tbsp": "spoon", "kg": "kg", "g": "g", "gm": "g", "ml": "ml", "litre": "litre",
+         **dict.fromkeys("मिनट घंटा घंटे घंटों सेकंड डिग्री सीटी बार मिनिट दिन".split(), "not an amount")}
+BETWEEN = {"बडा", "बडे", "बडी", "छोटा", "छोटे", "छोटी", "भर", "से", "या", "टी", "टेबल"}  # may stand between a number and its unit
 MEASURES = set("कप चम्मच चमच कटोरी गिलास किलो ग्राम लीटर मुट्ठी चुटकी कडछी".split())
 NEAR = 8  # seconds between a claim and the moment that proves it
 
@@ -71,23 +77,57 @@ def plain(text):
     return re.sub(r"[।,.!?\"'“”…-]+(?=\s|$)|(?<!\S)[\"'“”…-]+", "", text).strip()
 
 
-def numbers(text):
-    """Numbers spoken in a phrase. None stands for साढ़े/सवा/पौने, which change the number after them."""
-    ws = re.sub(r"(?<=\d),(?=\d)", "", plain(text)).replace("-", " ").split()
-    out = [float(m) for w in ws for m in re.findall(r"\d+(?:\.\d+)?", w)] + [NUMBERS[w] for w in ws if w in NUMBERS]
-    if "एक" in ws and any(w in MEASURES for w in ws):
-        out.append(1.0)
+def amounts(text):
+    """Every number in a phrase with its unit: "एक हज़ार पाँच सौ ग्राम" is [(1500, "g")]. The unit is None if none follows."""
+    ws = re.sub(r"(?<=\d),(?=\d)", "", plain(text)).replace("-", " ").lower().split()
+    out, run, more = [], [], 0
+
+    def flush(unit):
+        out.extend((n, unit) for n in run)
+        run.clear()
+    for w in ws:
+        digits = re.fullmatch(r"(\d+(?:\.\d+)?)(\D*)", w)
+        half = re.fullmatch(r"(\d+)/(\d+)", w)
+        if w in MORE:
+            more = MORE[w]
+        elif w in NUMBERS or digits or (half and int(half[2])):
+            run.append((NUMBERS[w] if w in NUMBERS else float(digits[1]) if digits else int(half[1]) / int(half[2])) + more)
+            more = 0
+            if digits and digits[2]:
+                flush(UNITS.get(digits[2]))
+        elif w in TIMES:
+            run.append((run.pop() if run else 1 + more) * TIMES[w])
+            more = 0
+            if len(run) > 1 and run[-2] >= 1000 > run[-1]:  # एक हज़ार + पाँच सौ
+                run.append(run.pop() + run.pop())
+        elif run and w not in BETWEEN:
+            flush(UNITS.get(w))
+    flush(None)
     return out
 
 
+def numbers(text):
+    """The numbers in a phrase. A bare एक is left out, because it also means "a"."""
+    return [n for n, unit in amounts(text) if unit or n != 1]
+
+
 def has_amount(quote):
-    return bool(numbers(quote))
+    return any(unit != "not an amount" for _, unit in amounts(quote))
 
 
 def agrees(i):
-    """Does the amount written down match a number in her quotes (1500 g and 1.5 kg both count)?"""
-    heard = [n for e in i["evidence"] if e["kind"] == "said" for n in numbers(e["quote"])]
-    return None in heard or any(abs(x * k - n) < .01 for x in (i["min"], i["max"]) for n in heard for k in (1, 1000, .001))
+    """Do her quotes contain this amount, both ends of it and in this unit? 1500 g and 1.5 kg both count."""
+    heard = [a for e in i["evidence"] if e["kind"] == "said" for a in amounts(e["quote"])]
+    mine = "spoon" if i["unit"] in ("tsp", "tbsp") else i["unit"]
+    scale = {("kg", "g"): 1000, ("g", "kg"): .001, ("litre", "ml"): 1000, ("ml", "litre"): .001}
+
+    def said(x):
+        for n, unit in heard:
+            same = unit is None or unit == mine or (mine in ("none", "piece") and unit != "not an amount")
+            if abs(x * (1 if same else scale.get((mine, unit), 0)) - n) < .01:
+                return True
+        return False
+    return said(i["min"]) and said(i["max"])
 
 
 def seconds(stamp):
@@ -103,6 +143,7 @@ def stamp(sec):
 def find_quote(quote, about, words, relisten):
     """Real time at which she said this, or None if she did not."""
     q, need = plain(quote).split(), set(numbers(quote))
+    no = lambda ws: sum(w in ("नहीं", "नही", "मत", "बिना") for w in ws)  # "do not add salt" is not "add salt"
     if not q:
         return None
     text, best = " ".join(q), (0.0, None)
@@ -111,7 +152,8 @@ def find_quote(quote, about, words, relisten):
         nonlocal best
         for n in {max(1, len(q) - 1), len(q), len(q) + 1}:
             for i in range(max(1, len(ws) - n + 1)):
-                if not need <= set(numbers(" ".join(ws[max(0, i - 1):i + n + 1]))):
+                near = ws[max(0, i - 1):i + n + 1]
+                if not need <= set(numbers(" ".join(near))) or no(near) != no(q):
                     continue  # nearly the same words but a different number is not the same claim
                 score = SequenceMatcher(None, text, " ".join(ws[i:i + n])).ratio()
                 score -= min(abs(time_at(i) - about), 60) / 1000  # same words twice: take the nearer one
@@ -126,7 +168,7 @@ def find_quote(quote, about, words, relisten):
     return best[1] if best[0] >= 0.75 else None
 
 
-def check(evidence, words, relisten, looked):
+def check(evidence, words, relisten, looked, captions=()):
     """Keep only evidence that really exists, with its true time."""
     good = []
     for e in evidence:
@@ -138,6 +180,8 @@ def check(evidence, words, relisten, looked):
             t = find_quote(e["quote"], t, words, relisten)
         elif e["kind"] == "seen":
             t = min((x for x in looked if abs(x - t) <= NEAR), key=lambda x: abs(x - t), default=None)
+        elif not any(plain(e["quote"]).lower() and plain(e["quote"]).lower() in plain(c).lower() for c in captions):
+            t = None  # nobody saw this caption
         if t is not None:
             good.append({"kind": e["kind"], "t": round(t, 1), "time": stamp(t), "quote": e["quote"]})
     return good
@@ -157,18 +201,23 @@ def amount_text(i):
     return ("about " if i["source"] == "seen" else "") + span + unit
 
 
-def kept(draft, words, relisten, closeups, moments):
-    """Share of the draft's evidence that the code could prove. Used to choose between two drafts."""
+def checker(words, relisten, closeups, moments):
     looked = [seconds(c["time"]) for c in closeups] + [seconds(m["t"]) for m in moments]
+    captions = [m.get("caption_amount", "") for m in moments] + [c.get("conflict", "") for c in closeups]
+    return lambda evidence: check(evidence, words, relisten, looked, captions)
+
+
+def kept(draft, *facts):
+    """Share of the draft's evidence that the code could prove. Used to choose between two drafts."""
+    ok = checker(*facts)
     lists = [x["evidence"] for x in [draft["title"], *draft["ingredients"], *draft["steps"], *draft["notes"], *draft["doubts"]]]
     total = sum(map(len, lists))
-    return sum(len(check(e, words, relisten, looked)) for e in lists) / total if total else 0
+    return sum(len(ok(e)) for e in lists) / total if total else 0
 
 
 def finish(draft, words, relisten, closeups, moments):
     """Draft -> recipe where everything has a checked timestamp and every doubt is in ask_dadi."""
-    looked = [seconds(c["time"]) for c in closeups] + [seconds(m["t"]) for m in moments]
-    ok = lambda ev: check(ev, words, relisten, looked)
+    ok = checker(words, relisten, closeups, moments)
     claim = lambda c: {"text": c["text"], "evidence": ok(c["evidence"])}
     doubts = []
 
@@ -196,16 +245,17 @@ def finish(draft, words, relisten, closeups, moments):
             i["source"] = "caption"
         else:  # a number nobody said or showed
             i["source"], i["min"], i["max"] = "unknown", None, None
+        wrong = i["source"] == "said" and not agrees(i)
+        if wrong:  # better no amount than one she did not say
+            i["source"], i["min"], i["max"] = "unknown", None, None
         i["amount"] = amount_text(i)
         ingredients.append(i)
 
         own = next((d for d in draft["doubts"] if d["about"].lower() == i["name"].lower()), None)
-        wrong = i["source"] == "said" and not agrees(i)
-        if i["source"] != "said" or wrong:
-            why = {"said": "The amount written down does not match the number she says.",
-                   "seen": "Amount guessed from the picture, she never said it.",
+        if i["source"] != "said":
+            why = {"seen": "Amount guessed from the picture, she never said it.",
                    "caption": "Amount is only in the on-screen text, she never said it.",
-                   "unknown": "She never says the amount and it is not clear in the video."}[i["source"]]
+                   "unknown": "We heard a number but could not be sure it belongs here." if wrong else "She never says the amount and it is not clear in the video."}[i["source"]]
             doubt("amount", i["name"], own["why"] if own else why,
                   own["question_hi"] if own else f"{i['name_hi']}: कितनी मात्रा डाली थी?",
                   own["question_en"] if own else f"How much {i['name'].lower()} did you add?",

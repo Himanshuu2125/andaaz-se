@@ -1,5 +1,5 @@
 """Amazon S3 keeps the videos and recipes. Amazon Transcribe turns her Hindi into words with times."""
-import json, os, time
+import functools, json, os, time
 
 import boto3
 from botocore.config import Config
@@ -10,6 +10,7 @@ REGION = os.getenv("AWS_REGION", "ap-southeast-2")
 BUCKET = os.getenv("BUCKET", "andaaz-se-454572319774-ap-southeast-2-an")
 
 
+@functools.cache
 def client(service):
     """In Lambda the function's own role is used. On a laptop, the AWS_PROFILE in .env."""
     return boto3.Session(profile_name=os.getenv("AWS_PROFILE") or None, region_name=REGION).client(

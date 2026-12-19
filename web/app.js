@@ -36,10 +36,11 @@ async function backFromSignIn() {
   if (!q.has("code") && !q.has("error")) return;
   history.replaceState(null, "", "/" + location.hash);
   delete sessionStorage.secret; delete sessionStorage.state;
-  if (!q.has("code") || !state || q.get("state") !== state) return;
+  if (!q.has("code") || !state || q.get("state") !== state) throw new Error();
   const r = await fetch(`${setup.signin}/oauth2/token`, { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code",
     client_id: setup.client, code: q.get("code"), redirect_uri: here(), code_verifier: secret }) });
-  if (r.ok) sessionStorage.token = (await r.json()).access_token;
+  if (!r.ok) throw new Error();
+  sessionStorage.token = (await r.json()).access_token;
 }
 function signOut() {
   delete sessionStorage.token;
@@ -58,7 +59,7 @@ async function home() {
   if (!me) return;
   $("#left").textContent = me.left ? `${me.left} ${me.left === 1 ? "video" : "videos"} left today` : "No videos left today. Come back tomorrow.";
   go.disabled = !me.left;
-  $("#mineList").replaceChildren(...me.recipes.map((r) => Object.assign(el("a", "row", r.title), { href: "#" + r.id })));
+  $("#mineList").replaceChildren(...me.recipes.map((r) => Object.assign(el("a", "row", r.title || "Not finished yet"), { href: "#" + r.id })));
   const picked = () => { if (file.files[0]) $("#fileName").textContent = file.files[0].name; };
   file.onchange = picked;
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
@@ -67,7 +68,7 @@ async function home() {
   $("#add").onsubmit = async (e) => {
     e.preventDefault();
     const video = file.files[0];
-    err.textContent = !video ? "Choose a video first." : !video.type.startsWith("video/") ? "That file is not a video." : video.size > 300 * 1048576 ? "That video is over 300 MB. Try a shorter one." : "";
+    err.textContent = !video ? "Choose a video first." : video.type && !video.type.startsWith("video/") ? "That file is not a video." : video.size > 300 * 1048576 ? "That video is over 300 MB. Try a shorter one." : "";
     if (err.textContent) return;
     go.disabled = true;
     try {
@@ -92,11 +93,11 @@ const send = (url, fields, video, progress) => new Promise((ok, no) => {
 // ---------- while it works ----------
 const STAGES = [["prepare", "Getting the video ready"], ["listen", "Listening to her words"], ["watch", "Watching the whole video"],
   ["look", "Looking closely where she was vague"], ["write", "Writing it, then checking it like a first-time cook"]];
-function waiting(stage) {
+function waiting(stage, why) {
   show("wait");
   const at = STAGES.findIndex(([k]) => k === stage), failed = stage === "failed";
   $("#waitTitle").textContent = failed ? "We could not read this video" : "Reading her video";
-  $("#waitLead").textContent = failed ? "It may have no speech, or the free AI limit may be used up for today. Try again a little later." : "This takes about 5 to 15 minutes. You can close this page and open the same link later.";
+  $("#waitLead").textContent = failed ? why || "Our AI helpers may be busy or out of free use for today. Please try again later." : "This takes about 5 to 15 minutes. You can close this page and open the same link later.";
   $("#again").hidden = !failed;
   $("#stages").replaceChildren(...(failed ? [] : STAGES.map(([, text], n) => el("li", n < at ? "done" : n === at ? "now" : "", text))));
 }
@@ -122,10 +123,10 @@ function jump(node, e, small, text) {
 const quote = (list) => list.find((e) => e.kind === "said")?.quote || "";
 
 function ingredient(i) {
-  const e = i.evidence[0], ask = i.source === "unknown", said = quote(i.evidence);
+  const ask = i.source === "unknown", e = i.evidence.find((x) => x.kind === i.source) || i.evidence[0], said = quote(i.evidence), from = ask ? "Not clear" : SOURCE[i.source];
   const row = el(e ? "button" : "div", "row", "", el("b", "", i.name), el("span", ask ? "amt q" : "amt", ask ? "Ask Dadi" : i.amount),
-    el("span", "hi", said || i.name_hi), e && el("span", ask ? "pill q" : "pill", `${ask ? "Not clear" : SOURCE[e.kind]}, ${e.time}`));
-  return e ? jump(row, e, ask ? "Not clear" : SOURCE[e.kind], said || `${i.name}, ${i.amount}`) : row;
+    el("span", "hi", said || i.name_hi), e && el("span", ask ? "pill q" : "pill", `${from}, ${e.time}`));
+  return e ? jump(row, e, from, e.kind === "said" ? e.quote : `${i.name}, ${i.amount}`) : row;
 }
 function readyWhen(s) {
   const said = quote(s.done_when?.evidence || []);
@@ -162,7 +163,7 @@ function recipe(d) {
   open("ingredients");
 
   v.src = d.video;
-  const dots = [...r.ingredients.filter((i) => i.evidence[0]).map((i) => [i.evidence[0], i.source === "unknown", i.name]), ...r.ask_dadi.filter((q) => q.kind !== "vessel" && q.evidence[0]).map((q) => [q.evidence[0], true, q.about])];
+  const dots = [...r.ingredients.filter((i) => i.evidence[0]).map((i) => [i.evidence.find((x) => x.kind === i.source) || i.evidence[0], i.source === "unknown", i.name]), ...r.ask_dadi.filter((q) => q.kind !== "vessel" && q.evidence[0]).map((q) => [q.evidence[0], true, q.about])];
   $("#line").querySelectorAll(".dot").forEach((x) => x.remove());
   dots.forEach(([e, ask, name]) => {
     const b = jump(el("button", ask ? "dot q" : "dot"), e, ask ? "Not clear" : SOURCE[e.kind], e.quote || name);
@@ -215,7 +216,7 @@ async function open() {
       const d = await api("recipe/" + id);
       if (mine !== visit) return;
       if (d.stage === "done") return recipe(d);
-      waiting(d.stage); misses = 0;
+      waiting(d.stage, d.why); misses = 0;
       if (d.stage === "failed") return;
     } catch (x) {
       if (x.status === 404 || ++misses > 4) { await home(); $("#homeErr").textContent = x.message; return; }
@@ -225,5 +226,6 @@ async function open() {
 }
 addEventListener("hashchange", open);
 setup = await api("setup").catch(() => ({}));
-await backFromSignIn().catch(() => {});
-open();
+const lost = await backFromSignIn().then(() => "", () => "Sign-in did not finish. Please try again.");
+await open();
+if (lost) $("#homeErr").textContent = lost;

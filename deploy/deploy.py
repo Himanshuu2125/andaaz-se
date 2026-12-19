@@ -1,9 +1,9 @@
 """Put Andaaz Se on AWS. Run from the project folder.
 
 python deploy/deploy.py key            once: copy the Gemini key from .env to an encrypted parameter
-python deploy/deploy.py [sample id]    build the container in AWS and update the site
+python deploy/deploy.py [sample id]    build the container and update the site. Needs Docker
 """
-import io, json, os, sys, time, zipfile
+import base64, json, os, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT))
 from dotenv import load_dotenv
 
 load_dotenv(ROOT / ".env")
-from andaaz.aws import BUCKET, client
+from andaaz.aws import BUCKET, REGION, client
 
 
 def save_key():
@@ -19,10 +19,39 @@ def save_key():
     print("Key saved, encrypted, as /andaaz-se/gemini-key")
 
 
-def stack(name, file, **values):
+def deployer():
+    """A role only CloudFormation can use, limited to this app. Needed because CloudFormation cannot borrow an `aws login` session."""
+    iam, me = client("iam"), client("sts").get_caller_identity()["Account"]
+    here = f"{REGION}:{me}"
+    can = [
+        ("lambda:*", [f"arn:aws:lambda:{here}:function:andaaz-se", f"arn:aws:lambda:{here}:function:andaaz-se:*"]),
+        ("dynamodb:*", [f"arn:aws:dynamodb:{here}:table/andaaz-se-*"]),
+        ("logs:*", [f"arn:aws:logs:{here}:log-group:/aws/lambda/andaaz-se*"]),
+        ("logs:DescribeLogGroups", ["*"]),
+        ("apigateway:*", [f"arn:aws:apigateway:{REGION}::/apis", f"arn:aws:apigateway:{REGION}::/apis/*", f"arn:aws:apigateway:{REGION}::/tags/*"]),
+        ("cognito-idp:*", ["*"]),
+        (["ecr:GetRepositoryPolicy", "ecr:SetRepositoryPolicy", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:DescribeImages"], [f"arn:aws:ecr:{here}:repository/andaaz-se"]),
+        (["iam:GetRole", "iam:CreateRole", "iam:DeleteRole", "iam:UpdateAssumeRolePolicy", "iam:TagRole", "iam:UntagRole", "iam:PassRole",
+          "iam:PutRolePolicy", "iam:GetRolePolicy", "iam:DeleteRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies"], [f"arn:aws:iam::{me}:role/andaaz-se-*"]),
+    ]
+    trust = {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Service": "cloudformation.amazonaws.com"}, "Action": "sts:AssumeRole",
+                                                     "Condition": {"StringEquals": {"aws:SourceAccount": me}}}]}
+    try:
+        iam.create_role(RoleName="deploy-andaaz-se", AssumeRolePolicyDocument=json.dumps(trust), Description="CloudFormation uses this to deploy Andaaz Se")
+        new = True
+    except iam.exceptions.EntityAlreadyExistsException:
+        new = False
+    iam.put_role_policy(RoleName="deploy-andaaz-se", PolicyName="andaaz-se", PolicyDocument=json.dumps(
+        {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": a, "Resource": on} for a, on in can]}))
+    if new:
+        time.sleep(15)  # a new role takes a moment to be usable
+    return f"arn:aws:iam::{me}:role/deploy-andaaz-se"
+
+
+def stack(name, file, role, **values):
     """Create or update one CloudFormation stack and return its outputs."""
     cf = client("cloudformation")
-    given = dict(StackName=name, TemplateBody=(ROOT / "deploy" / file).read_text(), Capabilities=["CAPABILITY_IAM"],
+    given = dict(StackName=name, TemplateBody=(ROOT / "deploy" / file).read_text(), Capabilities=["CAPABILITY_IAM"], RoleARN=role,
                  Parameters=[{"ParameterKey": k, "ParameterValue": v} for k, v in values.items()])
     try:
         cf.create_stack(**given, OnFailure="DELETE")
@@ -50,27 +79,22 @@ def repository():
         return ecr.describe_repositories(repositoryNames=["andaaz-se"])["repositories"][0]["repositoryUri"]
 
 
-def build():
-    """Send only the app's own files to CodeBuild, and wait for the container."""
-    data = io.BytesIO()
-    with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as z:
-        for f in [ROOT / "app.py", ROOT / "requirements.txt", ROOT / ".dockerignore", ROOT / "deploy/Dockerfile", *(ROOT / "andaaz").glob("*.py"), *(ROOT / "web").glob("*")]:
-            z.write(f, f.relative_to(ROOT))
-    client("s3").put_object(Bucket=BUCKET, Key="deploy/source.zip", Body=data.getvalue())
-    tag, cb = time.strftime("%Y%m%d-%H%M%S"), client("codebuild")
-    job = cb.start_build(projectName="andaaz-se", environmentVariablesOverride=[{"name": "TAG", "value": tag}])["build"]["id"]
-    print("building the container in AWS...", flush=True)
-    while (b := cb.batch_get_builds(ids=[job])["builds"][0])["buildStatus"] == "IN_PROGRESS":
-        time.sleep(10)
-    if b["buildStatus"] != "SUCCEEDED":
-        sys.exit(f"Build {b['buildStatus']}. Log: {b.get('logs', {}).get('deepLink')}")
-    return tag
+def build(repo):
+    """Build the container on this computer and push it to Amazon ECR."""
+    image = f"{repo}:{time.strftime('%Y%m%d-%H%M%S')}"
+    token = client("ecr").get_authorization_token()["authorizationData"][0]["authorizationToken"]
+    user, password = base64.b64decode(token).decode().split(":")
+    sh = lambda *cmd, **more: subprocess.run(cmd, check=True, cwd=ROOT, **more)
+    sh("docker", "login", "--username", user, "--password-stdin", repo.split("/")[0], input=password.encode(), stdout=subprocess.DEVNULL)
+    sh("docker", "build", "--platform", "linux/arm64", "--provenance=false", "-q", "-f", "deploy/Dockerfile", "-t", image, ".")
+    print("pushing the container...", flush=True)
+    sh("docker", "push", "-q", image)
+    return image
 
 
 def main(sample):
-    repo = repository()
-    stack("andaaz-se-build", "build.yaml", Bucket=BUCKET, Repo=repo)
-    out = stack("andaaz-se", "template.yaml", Image=f"{repo}:{build()}", Bucket=BUCKET, Sample=sample)
+    role, repo = deployer(), repository()
+    out = stack("andaaz-se", "template.yaml", role, Image=build(repo), Bucket=BUCKET, Sample=sample)
     client("s3").put_bucket_cors(Bucket=BUCKET, CORSConfiguration={"CORSRules": [
         {"AllowedOrigins": [out["Site"], "http://localhost:8000"], "AllowedMethods": ["POST"], "AllowedHeaders": ["*"], "MaxAgeSeconds": 3000}]})
     client("s3").put_bucket_lifecycle_configuration(Bucket=BUCKET, LifecycleConfiguration={"Rules": [

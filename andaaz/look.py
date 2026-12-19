@@ -138,6 +138,10 @@ def listen_again(source, words):
             parts += [{"type": "text", "text": f"Clip {n}:"}, {"type": "audio", "data": gemini.b64(f"{d}/{n}.wav"), "mime_type": "audio/wav"}]
         parts.append({"type": "text", "text": "Write down each clip word for word in Devanagari. Write number words exactly as "
                       "spoken (डेढ़, आधा, ढाई), never as digits. Write [unclear] for anything you cannot hear."})
-        got = {h["clip"]: h["heard"] for h in gemini.ask(gemini.FAST, parts, list[Heard])}
+        try:
+            got = {h["clip"]: h["heard"] for h in gemini.ask(gemini.FAST, parts, list[Heard])}
+        except Exception as e:  # a bonus check, the recipe can be written without it
+            log(f"second listen skipped ({str(e)[:80]})")
+            return []
     log(f"listened again to {len(windows)} clips with numbers")
     return [{**w, "heard": got.get(n, ""), "transcribe": spoken(words, w["start"], w["end"])} for n, w in enumerate(windows)]

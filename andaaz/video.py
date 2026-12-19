@@ -14,7 +14,7 @@ def length(video):
 
 
 def convert(video, out, height, *more):
-    run("ffmpeg", "-y", "-loglevel", "error", "-i", str(video), "-vf", f"scale=-2:'min({height},ih)'",
+    run("ffmpeg", "-y", "-loglevel", "error", "-i", str(video), "-vf", f"scale=-2:'trunc(min({height},ih)/2)*2'",
         "-c:v", "libx264", "-pix_fmt", "yuv420p", *more, str(out))
 
 

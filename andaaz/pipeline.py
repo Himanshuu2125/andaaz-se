@@ -9,7 +9,7 @@
 
 Run: python -m andaaz.pipeline video.mp4
 """
-import hashlib, json, os, sys
+import hashlib, json, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -20,6 +20,22 @@ load_dotenv(Path(__file__).parent.parent / ".env")
 from . import aws, look, video, writer
 from .log import log
 from .recipe import all_evidence, finish, kept, stamp
+
+MAX_MINUTES = 15
+
+
+class CannotRead(Exception):
+    """The message is shown to the person who added the video."""
+
+
+def check_length(path):
+    try:
+        minutes = video.length(path) / 60
+    except ValueError:  # some recordings do not say how long they are until they are converted
+        return
+    if minutes > MAX_MINUTES:
+        raise CannotRead(f"That video is {minutes:.0f} minutes long. Please add one under {MAX_MINUTES} minutes.")
+
 
 RESULTS = Path(os.getenv("RESULTS", Path(__file__).parent.parent / "results"))
 
@@ -49,14 +65,21 @@ def main(path, job=None, tell=lambda stage: None):
     folder.mkdir(parents=True, exist_ok=True)
     web, small = folder / "video.mp4", folder / "small.mp4"
     tell("prepare")
+    try:
+        check_length(path)
+    except subprocess.CalledProcessError:
+        raise CannotRead("We could not open that file as a video.") from None
     if not small.exists():  # one known format, whatever the phone or browser saved
         video.convert(path, web, 720, "-preset", "veryfast", "-crf", "28", "-c:a", "aac", "-movflags", "+faststart")
         video.convert(path, small, 360, "-r", "5", "-crf", "30", "-c:a", "aac", "-b:a", "48k")
+    check_length(web)
     duration = video.length(web)
     log(f"{job}: {duration:.0f}s video")
 
     tell("listen")
     words = cached(folder / "words.json", lambda: aws.transcribe(web, job))
+    if len(words) < 10:
+        raise CannotRead("We could not hear her talking in this video.")
     tell("watch")
     steps = cached(folder / "moments.json", lambda: look.watch(small, words))
     todo = look.moments(words, steps)
