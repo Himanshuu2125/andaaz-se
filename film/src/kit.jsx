@@ -35,7 +35,7 @@ export const Words = ({ text, at, out, gap = 0.05, d = 0.75, style }) => {
 };
 
 const LAST = { pour60: 835, end60: 295, c_ghee: 334, c_sugar: 182, c_pour: 216, c_tip: 120, c_stir: 151, c_milk: 247, c_carrot: 295, c_taste: 397 };
-export const Shot = ({ dir, frame, style }) => <Img src={staticFile(`${dir}/${String(Math.min(LAST[dir], Math.max(0, Math.round(frame)))).padStart(4, "0")}.jpg`)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", ...style }} />;
+export const Shot = ({ dir, frame, style }) => <Img src={staticFile(`${dir}/${String(Math.min(LAST[dir], Math.max(0, Math.round(frame)))).padStart(4, "0")}.jpg`)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", filter: dir === "c_taste" ? undefined : "contrast(1.1) saturate(1.25) brightness(.95)", ...style }} />;
 export const Vignette = ({ o = 0.55 }) => <AbsoluteFill style={{ background: `radial-gradient(ellipse at 50% 46%, transparent 42%, rgba(4,3,2,${o}) 100%)` }} />;
 export const Night = () => <AbsoluteFill style={{ background: "radial-gradient(ellipse 70% 80% at 28% 30%, #2a2018 0%, #130f0c 46%, #080605 100%)" }} />;
 

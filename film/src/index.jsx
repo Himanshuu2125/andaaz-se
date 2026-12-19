@@ -1,13 +1,14 @@
 import React from "react";
-import { AbsoluteFill, Audio, Composition, Easing, Sequence, registerRoot, staticFile, useCurrentFrame } from "remotion";
+import { AbsoluteFill, Audio, Composition, Easing, Sequence, interpolate, registerRoot, staticFile, useCurrentFrame } from "remotion";
 import { Back, C, GLASS, FPS, HER, IN, IO, LINES, OUT, Pill, RH, Rings, Row, Shot, Still, UI, Vignette, Wave, Words, go, mix, s } from "./kit";
 const LIN = (x) => x;
+const CL = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
 const SNAP = Easing.bezier(0.2, 0.9, 0.2, 1);
 
 // every scene pushes in as it arrives and through as it leaves, so cuts feel like one move
 const Move = ({ d, children, inn = 0.45, out = 0.4, z = 0.07 }) => {
   const f = useCurrentFrame(); const a = inn ? go(f, 0, inn, SNAP) : 1, b = out ? go(f, d - out, out, IN) : 0;
-  return <AbsoluteFill style={{ opacity: Math.min(1, a * 1.6) * (1 - b), transform: a === 1 && b === 0 ? undefined : `scale(${1 - z * (1 - a) + z * 1.6 * b})`, filter: b > 0.02 ? `blur(${b * 14}px)` : undefined }}>{children}</AbsoluteFill>;
+  return <AbsoluteFill style={{ opacity: Math.min(1, a * 1.6) * (1 - b), transform: a === 1 && b === 0 ? undefined : `scale(${1 + z * (1 - a) + z * 1.6 * b})`, filter: b > 0.02 ? `blur(${b * 14}px)` : undefined }}>{children}</AbsoluteFill>;
 };
 const Clip = ({ dir, from = 0, speed = 1, z0 = 1, z1 = 1.06, d = 4, o = "50% 50%", punch = 0.06 }) => {
   const f = useCurrentFrame();
@@ -65,7 +66,7 @@ const Title = () => {
       <Rings x={960} y={540} color="#d98a0b" />
       <div style={{ transform: `scale(${0.86 + 0.14 * go(f, 0.1, 0.9) + 0.03 * go(f, 0, 2.6, LIN)})`, textAlign: "center" }}>
         <Words text="अंदाज़ से" at={0.2} gap={0.14} d={0.6} style={{ fontFamily: HER, fontSize: 330, lineHeight: 1.36, color: "#3a0d1c" }} />
-        <Words text="Dadi's recipes, written down." at={0.65} style={{ fontFamily: UI, fontSize: 62, fontWeight: 600, color: "#5c1a12", marginTop: -14 }} />
+        <Words text="Dadi’s recipes, written down." at={0.65} style={{ fontFamily: UI, fontSize: 62, fontWeight: 600, color: "#5c1a12", marginTop: -14 }} />
       </div>
     </AbsoluteFill>
   );
@@ -75,11 +76,11 @@ const Title = () => {
 const App = () => {
   const f = useCurrentFrame();
   const M = 2.45, G = 4.6, tapM = go(f, M, 0.25), tapG = go(f, G, 0.25), toAsk = go(f, 6.3, 0.75, IO);
-  const CL = [["c_carrot", 60, 0, "डेढ़ किलो गाजर", "She said it, so it's her number.", 12], ["c_milk", 84, M, "एक लीटर दूध", "She said it, so it's her number.", 67], ["c_ghee", 70, G, "घी, बस इतना सा", "She showed it. About 2 to 3 tablespoons.", 41]];
+  const CL = [["c_carrot", 60, 0, "डेढ़ किलो गाजर", "She said it, so it’s her number.", 12], ["c_milk", 84, M, "एक लीटर दूध", "She said it, so it’s her number.", 67], ["c_ghee", 70, G, "घी, बस इतना सा", "She showed it. About 2 to 3 tablespoons.", 41]];
   const k = f >= s(G) ? 2 : f >= s(M) ? 1 : 0, at = CL[k][2];
   const t = f / FPS - at, prev = k ? CL[k - 1][5] + CL[k][2] - CL[k - 1][2] : 12, j = k ? go(f, at, 0.4, IO) : 1, clock = CL[k][5] + t, head = mix(prev, clock, j) / 228;
   const pan = go(f, 0.35, 1.0), touch = go(f, 1.6, 0.5), rowY = (i) => 188 + i * RH + 106;
-  const ty = mix(mix(rowY(2), rowY(1), go(f, 3.75, 0.7, IO)), 140, toAsk), tx = mix(620, 515, toAsk);
+  const ty = mix(mix(rowY(2), rowY(1), go(f, 3.75, 0.7, IO)), 140, toAsk), tx = mix(400, 515, toAsk);
   const press = (a) => Math.sin(Math.PI * go(f, a - 0.14, 0.28, LIN));
   const ring = (a) => { const p = go(f, a, 0.6); return p > 0 && p < 1 ? <div style={{ position: "absolute", inset: -10, borderRadius: 99, border: `4px solid ${C.haldi}`, opacity: 1 - p, transform: `scale(${1 + p * 1.8})` }} /> : null; };
   return (
@@ -95,11 +96,11 @@ const App = () => {
         <svg width="26" height="30" viewBox="0 0 24 28"><rect x="2" y="2" width="7" height="24" rx="2" fill={C.cream} /><rect x="15" y="2" width="7" height="24" rx="2" fill={C.cream} /></svg>
         <div style={{ position: "relative", flex: 1, height: 6, borderRadius: 3, background: "rgba(255,241,222,.3)" }}>
           <div style={{ height: 6, width: `${head * 100}%`, background: C.cream, borderRadius: 3 }} />
-          {[12, 41, 67, 140].map((x, i) => <div key={i} style={{ position: "absolute", left: `${(x / 228) * 100}%`, top: -7, width: 20, height: 20, marginLeft: -10, borderRadius: 10, background: i === 3 ? "#ff6fa8" : C.haldi, transform: `scale(${1 + 0.6 * (i === 2 ? tapM * (1 - tapG) : i === 1 ? tapG : 0)})` }} />)}
+          {[12, 41, 67, 140, 185].map((x, i) => <div key={i} style={{ position: "absolute", left: `${(x / 228) * 100}%`, top: -7, width: 20, height: 20, marginLeft: -10, borderRadius: 10, background: i >= 3 ? "#ff6fa8" : C.haldi, transform: `scale(${1 + 0.6 * (i === 2 ? tapM * (1 - tapG) : i === 1 ? tapG : 0)})` }} />)}
         </div>
         <div style={{ width: 150, textAlign: "right", fontSize: 34, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{Math.floor(clock / 60)}:{String(Math.floor(clock % 60)).padStart(2, "0")} / 3:48</div>
       </div>
-      <div style={{ position: "absolute", left: 64, top: 64, width: 780, height: 866, borderRadius: 32, ...GLASS, padding: "36px 48px", boxSizing: "border-box", transformOrigin: "0 0", opacity: pan, transform: `translateX(${(1 - pan) * -260}px) rotateY(${(1 - pan) * 34}deg) scale(1.1)` }}>
+      <div style={{ position: "absolute", left: 64, top: 64, width: 780, height: 810, borderRadius: 32, ...GLASS, padding: "36px 48px", boxSizing: "border-box", transformOrigin: "0 0", opacity: pan, transform: `translateX(${(1 - pan) * -260}px) rotateY(${(1 - pan) * 34}deg) scale(1.1)` }}>
         <div style={{ fontSize: 62, lineHeight: "60px", fontWeight: 700, letterSpacing: "-.02em" }}>Gajar ka halwa</div>
         <div style={{ display: "flex", gap: 44, marginTop: 20, height: 72, fontSize: 32, lineHeight: "44px", fontWeight: 600, color: C.dim }}>
           <span style={{ color: C.cream }}>Ingredients<i style={{ display: "block", height: 4, borderRadius: 2, background: C.haldi, marginTop: 4 }} /></span><span>Steps</span><span style={{ color: "#ff9cc2" }}>Ask Dadi <b style={{ display: "inline-block", minWidth: 36, height: 36, lineHeight: "38px", borderRadius: 18, background: C.rani, color: "#fff", fontSize: 25, textAlign: "center", marginLeft: 4 }}>2</b></span>
@@ -114,7 +115,7 @@ const App = () => {
 };
 
 // 5. ask dadi: the doubtful steps, and asking about one
-const DOUBTS = [["Sugar", "चीनी अंदाज़ से", "She never said how much", "2:20", "चीनी कितनी?", "How much sugar?"], ["Cooking time", "जब तक पक जाए", "She only said till it's done", "3:05", "कितनी देर पकाएँ?", "How long to cook it?"]];
+const DOUBTS = [["Sugar", "चीनी अंदाज़ से", "She never said how much", "2:20", "चीनी कितनी?", "How much sugar?"], ["Cooking time", "जब तक पक जाए", "She only said “till it’s done”", "3:05", "कितनी देर पकाएँ?", "How long to cook it?"]];
 const Ask = () => {
   const f = useCurrentFrame();
   return (
@@ -150,7 +151,7 @@ const Stage = ({ i, x, name, role, children, f }) => (
   <div style={{ position: "absolute", left: i * 1920, top: 0, width: 1920, height: 1080 }}>
     <div style={{ position: "absolute", left: 110, top: 330, width: 640, fontFamily: UI, color: C.cream, transform: `translateX(${(i * 1920 - x) * 0.18}px)` }}>
       <Words text={name} at={A[i]} style={{ fontSize: 108, lineHeight: 1.04, fontWeight: 600, letterSpacing: "-.025em" }} />
-      <Words text={role} at={A[i] + 0.15} gap={0.03} style={{ fontSize: 46, lineHeight: 1.3, marginTop: 28, color: "rgba(246,239,228,.68)" }} />
+      <Words text={role} at={A[i] + 0.15} gap={0.03} style={{ fontSize: 46, lineHeight: 1.3, marginTop: 28, maxWidth: 540, color: "rgba(246,239,228,.68)" }} />
     </div>
     <div style={{ position: "absolute", left: 790, top: 160, width: 1040, height: 760, perspective: 1800 }}>
       <div style={{ width: "100%", height: "100%", transformStyle: "preserve-3d", transform: `rotateY(${-17 + 12 * go(f, A[i], 5, LIN)}deg) rotateX(3deg)`, position: "relative" }}>{children}</div>
@@ -181,13 +182,13 @@ const Aws = () => {
         <Stage i={2} x={x} f={f} name="Gemini" role="Zooms in on the moments that matter">
           <div style={{ position: "absolute", inset: "50px 0 auto", height: 585, borderRadius: 28, overflow: "hidden", boxShadow: sh }}>
             <Shot dir="c_ghee" frame={60 + Math.max(0, f - s(7.5)) * 0.45} style={{ transform: `scale(${1 + 1.5 * zoom})`, transformOrigin: "48% 55%" }} />
-            <div style={{ position: "absolute", left: "50%", top: "50%", width: 330, height: 300, opacity: br, transform: `translate(-50%,-50%) scale(${1.35 - 0.35 * br})`, border: `4px solid ${C.ghee}`, borderRadius: 24 }} />
+            <div style={{ position: "absolute", left: `calc(50% + ${interpolate(f / FPS, [9.25, 10.6], [46, 21], CL)}px)`, top: `calc(50% + ${interpolate(f / FPS, [9.25, 9.7, 10.1, 10.6], [147, 91, 31, -17], CL)}px)`, width: 330, height: 300, opacity: br, transform: `translate(-50%,-50%) scale(${1.35 - 0.35 * br})`, border: `4px solid ${C.ghee}`, borderRadius: 24 }} />
           </div>
           <div style={{ position: "absolute", left: 0, top: 672, fontFamily: UI, fontSize: 54, fontWeight: 600, color: C.cream }}><Words text="About 2 to 3 tablespoons" at={9.3} /></div>
         </Stage>
         <Stage i={3} x={x} f={f} name="Strands Agents" role="Writes the recipe. Every quote gets checked.">
           <div style={{ position: "absolute", inset: "30px 0 auto", ...GLASS, borderRadius: 28, padding: "14px 50px 14px" }}>
-            {LINES.map((l, i) => { const p = go(f, 11.4 + i * 0.25, 0.5); return <div key={i} style={{ opacity: p, transform: `translateY(${(1 - p) * 50}px)` }}><Row {...l} style={i ? {} : { borderTop: 0 }} /></div>; })}
+            {LINES.map((l, i) => { const p = go(f, 11.4 + i * 0.25, 0.5); return <div key={i} style={{ opacity: p, transform: `translateY(${(1 - p) * 50}px)` }}><Row {...l} on={0.9 * go(f, 13.4 + i * 0.22, 0.2) * (1 - go(f, 13.65 + i * 0.22, 0.5))} style={i ? {} : { borderTop: 0 }} /></div>; })}
           </div>
         </Stage>
       </div>
@@ -202,8 +203,8 @@ const End = () => {
     <AbsoluteFill style={{ background: "#000" }}>
       <Still name="halwa" d={7} z={1.02} dz={0.07} o="55% 70%" /><AbsoluteFill style={{ background: "linear-gradient(90deg, rgba(0,0,0,.5), transparent 60%)" }} />
       <div style={{ position: "absolute", left: 132, top: 330 }}>
-        <Words text="अंदाज़ से" at={0.5} gap={0.14} style={{ fontFamily: HER, fontSize: 180, lineHeight: 1.4, color: C.cream }} />
-        <Words text="Her recipe. Now yours too." at={0.95} style={{ fontFamily: UI, fontSize: 48, fontWeight: 500, color: "rgba(246,239,228,.75)", marginLeft: 8 }} />
+        <Words text="अंदाज़ से" at={0.95} gap={0.14} style={{ fontFamily: HER, fontSize: 180, lineHeight: 1.4, color: C.cream }} />
+        <Words text="Her recipe. Now yours too." at={1.4} style={{ fontFamily: UI, fontSize: 48, fontWeight: 500, color: "rgba(246,239,228,.75)", marginLeft: 8 }} />
       </div>
       <AbsoluteFill style={{ background: "#000", opacity: go(f, 4.1, 0.8, IO) }} />
     </AbsoluteFill>
@@ -214,7 +215,7 @@ const CUTS = [
   [Open, 0, 6, { inn: 0, out: 0 }], [Become, 6, 10.5, { inn: 0 }], [Title, 16, 2.9, { inn: 0 }], [App, 18.5, 8.0, { out: 0 }], [Ask, 25.75, 6.9, { inn: 0, out: 0 }], [Aws, 31.6, 15.2, { inn: 0 }],
   [() => <Clip dir="c_taste" d={6.3} z0={1} z1={1.08} punch={0.03} />, 46.5, 6.3, {}], [End, 52.5, 5, { out: 0 }],
 ];
-export const VO = [["n1", 0.8], ["n2", 6.8], ["n3", 20.0], ["n4", 26.1], ["n5", 31.95], ["n6", 39.8], ["n7", 48.5]];
+export const VO = [["n1", 0.8], ["n2", 6.8], ["n3", 20.0], ["n4", 26.1], ["n5", 31.45], ["n6", 39.15], ["n7", 48.5]];
 const Film = () => (
   <AbsoluteFill style={{ background: "#0b0907" }}>
     {CUTS.map(([X, a, d, m], i) => <Sequence key={i} from={s(a)} durationInFrames={s(d)}><Move d={d} {...m}><X /></Move></Sequence>)}

@@ -1,8 +1,9 @@
 """Andaaz Se: cooking video -> recipe, with a question for Dadi where the amount is unclear.
 
 1. Amazon Transcribe  : Hindi speech with word timestamps
-2. Gemini Flash-Lite  : watches the whole video and lists when each ingredient goes in
+2. Gemini Helium      : watches the whole video and lists when each ingredient goes in
 3. Gemini Helium      : looks closely (clip + sharp stills) only at the unclear timestamps
+   (2 and 3 fall back to Gemini 3.8 Flash, 3.5 Flash, then Flash-Lite when a free limit runs out)
 4. Gemini Flash-Lite  : listens again to the seconds where a number or measure is spoken
 5. Strands agent      : drafts the recipe; recipe.py checks every claim and collects the doubts for Dadi
 """
@@ -23,6 +24,7 @@ load_dotenv(Path(__file__).parent / ".env")
 REGION = "ap-southeast-2"
 BUCKET = os.getenv("BUCKET", "andaaz-se-454572319774-ap-southeast-2-an")
 FAST, DEEP = "gemini-3.5-flash-lite", "gemini-helium"
+WATCHERS = (DEEP, "gemini-3.8-flash", "gemini-3.5-flash", FAST)  # best first; the next one steps in when a free limit runs out
 MAX_ZOOMS = 8
 RESULTS = Path(__file__).parent / "results"
 VAGUE = ("इतना", "इतनी", "इतने", "थोड", "जरा", "अंदाज", "चुटकी", "मुट्ठी", "जब तक", "हिसाब से")
@@ -73,6 +75,17 @@ def gemini(model, parts, shape, tries=3):
         except (AttributeError, ValueError):
             if n == tries - 1:
                 raise
+
+
+def best(parts, shape):
+    """Ask the best model that still has free quota. Returns (model, answer)."""
+    for model in WATCHERS:
+        try:
+            return model, gemini(model, parts, shape, tries=3 if model == WATCHERS[-1] else 1)
+        except Exception as e:
+            if model == WATCHERS[-1]:
+                raise
+            log(f"{model} not available ({str(e)[:80]}), trying the next model")
 
 
 # ---------- 1. voice ----------
@@ -132,9 +145,9 @@ TRANSCRIPT
 
 
 def watch(small, words):
-    steps = gemini(FAST, [{"type": "video", "data": b64(small), "mime_type": "video/mp4"},
-                          {"type": "text", "text": MAP_PROMPT + timed(words)}], list[Moment])
-    log(f"Flash-Lite: {len(steps)} moments")
+    model, steps = best([{"type": "video", "data": b64(small), "mime_type": "video/mp4"},
+                         {"type": "text", "text": MAP_PROMPT + timed(words)}], list[Moment])
+    log(f"{model}: {len(steps)} moments")
     return steps
 
 
@@ -242,12 +255,8 @@ def look_closer(video, words, duration, m, folder):
                   "processing": {"type": "static", "fps": 3}}]
         parts += [{"type": "image", "data": b64(p), "mime_type": "image/jpeg"} for p in stills]
         parts.append({"type": "text", "text": ZOOM_PROMPT.format(why=m["why"], speech=spoken(words, a, b))})
-        used = DEEP
-        try:
-            r = gemini(DEEP, parts, Look)
-        except Exception as e:
-            log(f"{DEEP} failed at {stamp(m['t'])} ({str(e)[:80]}), using {FAST}")
-            used, r = FAST, gemini(FAST, parts, Look)
+        used, r = best(parts, Look)
+        if used == FAST:
             r["confidence"] = "low"  # the fast model misjudged amounts in our tests
     log(f"look closer {stamp(m['t'])} {time.time() - start:.0f}s: {r.get('ingredient')} | {r.get('estimate')} | {r.get('confidence')}")
     return {"time": stamp(m["t"]), "why": m["why"], "speech": spoken(words, a, b), "hint": m["hint"], "model": used,

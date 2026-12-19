@@ -90,7 +90,7 @@ def test_full_run_and_cache():
     def fake(model, parts, shape, tries=3):
         calls.append(model)
         if shape is p.Look:
-            if model == p.DEEP and "sugar" in parts[-1]["text"]:
+            if model != p.FAST and "sugar" in parts[-1]["text"]:
                 raise RuntimeError("quota")
             return {"ingredient": "x", "estimate": "1 tsp", "confidence": "high"}
         if shape == list[p.Heard]:
@@ -118,6 +118,8 @@ def test_full_run_and_cache():
             assert out["recipe"]["ingredients"][0]["source"] == "said", "quote from the second listen counts"
             photos = [c for x in out["closeups"] for c in x["photos"]] + [e["photo"] for e in r.all_evidence(out["recipe"])]
             assert len(photos) >= 8 and all((Path(d) / out["job"] / f).exists() for f in photos)
+            assert calls[0] == p.DEEP, "the best model watches the whole video first"
+            assert all(m in calls for m in p.WATCHERS), "every model gets a try before Lite"
             n = len(calls)
             p.main(src)
             assert len(calls) == n, "a rerun must not call Gemini"

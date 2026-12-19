@@ -123,7 +123,7 @@ for p, ss, d, at, g in (("public/dadi/pour.mp4", .5, 2, 0, .5), ("public/dadi/mi
 vo, duck = np.zeros((2, N)), np.ones(N)
 src = open("src/index.jsx").read().split("VO = ")[1].split(";")[0]
 for k, at in re.findall(r'\["(\w+)", ([\d.]+)\]', src):
-    x = load(f"public/vo3/{k}.wav"); i = int(float(at)*SR); x = x[:, :N-i]; vo[:, i:i+x.shape[1]] += x*1.0; duck[i:i+x.shape[1]] = .21
+    x = load(f"public/vo3/{k}.wav"); i = int(float(at)*SR); x = x[:, :N-i]; vo[:, i:i+x.shape[1]] += x*1.0; duck[i:i+x.shape[1]] = .32 if k == "n7" else .21
     print(k, at, round(float(at)+x.shape[1]/SR, 2))
 w = int(.5*SR); c = np.cumsum(np.r_[np.full(w, 1), duck, np.full(w, 1)]); duck = ((c[w:]-c[:-w])/w)[w//2:w//2+N]
 out = mus*duck+vo*.95; out[:, -int(1.2*SR):] *= np.linspace(1, 0, int(1.2*SR)); out = np.tanh(out*1.25)/1.1; out *= min(1, .93/np.abs(out).max())
