@@ -18,7 +18,7 @@ const Clip = ({ dir, from = 0, speed = 1, z0 = 1, z1 = 1.06, d = 4, o = "50% 50%
 // 1. her kitchen. Narration only
 const Open = () => {
   const f = useCurrentFrame();
-  const shots = [["c_ghee", 40, 1.02, 1.12, "40% 60%"], ["c_milk", 84, 1.02, 1.1, "55% 60%"], ["c_tip", 0, 1.22, 1.34, "56% 92%"]];
+  const shots = [["c_ghee", 40, 1.02, 1.12, "40% 60%"], ["c_milk", 84, 1.02, 1.1, "55% 60%"], ["c_handful", 56, 1.02, 1.12, "50% 60%"]];
   return (
     <AbsoluteFill style={{ background: "#000" }}>
       {shots.map(([dir, from, z0, z1, o], i) => <Sequence key={dir} from={s(i * 2)} durationInFrames={s(2)}><Clip dir={dir} from={from} d={2} z0={z0} z1={z1} o={o} punch={i ? 0.05 : 0} /></Sequence>)}
@@ -29,7 +29,7 @@ const Open = () => {
 
 // 2. her words become the recipe
 const T = [0.9, 2.9, 4.9, 6.9];
-const PIC = [["c_carrot", 0], ["c_ghee", 60], ["c_milk", 84], ["c_pour", 0]];
+const PIC = [["c_carrot", 0], ["c_ghee", 60], ["c_milk", 84], ["c_handful", 20]];
 const Become = () => {
   const f = useCurrentFrame();
   const b = go(f, 0, 1.15, IO), sh = go(f, 0.55, 1.0);
@@ -85,14 +85,14 @@ const App = () => {
   const ring = (a) => { const p = go(f, a, 0.6); return p > 0 && p < 1 ? <div style={{ position: "absolute", inset: -10, borderRadius: 99, border: `4px solid ${C.haldi}`, opacity: 1 - p, transform: `scale(${1 + p * 1.8})` }} /> : null; };
   return (
     <AbsoluteFill style={{ background: "#120c08", perspective: 2200, overflow: "hidden", fontFamily: UI, color: C.cream }}>
-      {CL.map(([dir, from, a], i) => { const p = i ? go(f, a, 0.35, IO) : 1; return i <= k && i >= k - 1 ? <AbsoluteFill key={i} style={{ opacity: p }}><Shot dir={dir} frame={from + (f - s(a)) * 0.95} style={{ transform: `translateX(${i === 1 ? 4 : 8}%) scale(${1.2 + 0.1 * (1 - go(f, a, 0.7)) + 0.0002 * (f - s(a))})` }} /></AbsoluteFill> : null; })}
-      <AbsoluteFill style={{ background: "linear-gradient(90deg, rgba(14,9,6,.82), rgba(14,9,6,.25) 52%, transparent 70%), linear-gradient(0deg, rgba(14,9,6,.92), rgba(14,9,6,.5) 24%, transparent 46%)" }} />
-      <div style={{ position: "absolute", right: 76, top: 50, fontFamily: HER, fontSize: 60, lineHeight: 1.4, opacity: pan, textShadow: "0 2px 20px rgba(0,0,0,.5)" }}>अंदाज़ से</div>
+      {CL.map(([dir, from, a], i) => { const p = i ? go(f, a, 0.35, IO) : 1; return i <= k && i >= k - 1 ? <AbsoluteFill key={i} style={{ opacity: p }}><Shot dir={dir} frame={from + (f - s(a)) * 0.95} style={{ transform: `translateX(${i === 1 ? -4 : -8}%) scale(${1.2 + 0.1 * (1 - go(f, a, 0.7)) + 0.0002 * (f - s(a))})` }} /></AbsoluteFill> : null; })}
+      <AbsoluteFill style={{ background: "linear-gradient(270deg, rgba(14,9,6,.82), rgba(14,9,6,.25) 52%, transparent 70%), linear-gradient(0deg, rgba(14,9,6,.92), rgba(14,9,6,.5) 24%, transparent 46%)" }} />
+      <div style={{ position: "absolute", left: 76, top: 50, fontFamily: HER, fontSize: 60, lineHeight: 1.4, opacity: pan, textShadow: "0 2px 20px rgba(0,0,0,.5)" }}>अंदाज़ से</div>
       <React.Fragment key={k}>
-        <div style={{ position: "absolute", left: 1000, top: 716, textShadow: "0 2px 30px rgba(0,0,0,.5)" }}><Words text={CL[k][3]} at={k ? at + 0.1 : 0.8} style={{ fontFamily: HER, fontSize: 112, lineHeight: 1.4, whiteSpace: "nowrap" }} /></div>
-        <div style={{ position: "absolute", left: 1004, top: 872 }}><Words text={CL[k][4]} at={k ? at + 0.3 : 1.0} gap={0.03} style={{ fontSize: 42, fontWeight: 500, color: "rgba(255,241,222,.85)" }} /></div>
+        <div style={{ position: "absolute", left: 76, top: 716, textShadow: "0 2px 30px rgba(0,0,0,.5)" }}><Words text={CL[k][3]} at={k ? at + 0.1 : 0.8} style={{ fontFamily: HER, fontSize: 112, lineHeight: 1.4, whiteSpace: "nowrap" }} /></div>
+        <div style={{ position: "absolute", left: 80, top: 872 }}><Words text={CL[k][4]} at={k ? at + 0.3 : 1.0} gap={0.03} style={{ fontSize: 42, fontWeight: 500, color: "rgba(255,241,222,.85)" }} /></div>
       </React.Fragment>
-      <div style={{ position: "absolute", left: 1004, top: 972, width: 840, opacity: pan, display: "flex", alignItems: "center", gap: 26 }}>
+      <div style={{ position: "absolute", left: 80, top: 972, width: 840, opacity: pan, display: "flex", alignItems: "center", gap: 26 }}>
         <svg width="26" height="30" viewBox="0 0 24 28"><rect x="2" y="2" width="7" height="24" rx="2" fill={C.cream} /><rect x="15" y="2" width="7" height="24" rx="2" fill={C.cream} /></svg>
         <div style={{ position: "relative", flex: 1, height: 6, borderRadius: 3, background: "rgba(255,241,222,.3)" }}>
           <div style={{ height: 6, width: `${head * 100}%`, background: C.cream, borderRadius: 3 }} />
@@ -100,7 +100,7 @@ const App = () => {
         </div>
         <div style={{ width: 150, textAlign: "right", fontSize: 34, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{Math.floor(clock / 60)}:{String(Math.floor(clock % 60)).padStart(2, "0")} / 3:48</div>
       </div>
-      <div style={{ position: "absolute", left: 64, top: 64, width: 780, height: 810, borderRadius: 32, ...GLASS, padding: "36px 48px", boxSizing: "border-box", transformOrigin: "0 0", opacity: pan, transform: `translateX(${(1 - pan) * -260}px) rotateY(${(1 - pan) * 34}deg) scale(1.1)` }}>
+      <div style={{ position: "absolute", left: 998, top: 64, width: 780, height: 810, borderRadius: 32, ...GLASS, padding: "36px 48px", boxSizing: "border-box", transformOrigin: "0 0", opacity: pan, transform: `translateX(${(1 - pan) * 260}px) rotateY(${(1 - pan) * -34}deg) scale(1.1)` }}>
         <div style={{ fontSize: 62, lineHeight: "60px", fontWeight: 700, letterSpacing: "-.02em" }}>Gajar ka halwa</div>
         <div style={{ display: "flex", gap: 44, marginTop: 20, height: 72, fontSize: 32, lineHeight: "44px", fontWeight: 600, color: C.dim }}>
           <span style={{ color: C.cream }}>Ingredients<i style={{ display: "block", height: 4, borderRadius: 2, background: C.haldi, marginTop: 4 }} /></span><span>Steps</span><span style={{ color: "#ff9cc2" }}>Ask Dadi <b style={{ display: "inline-block", minWidth: 36, height: 36, lineHeight: "38px", borderRadius: 18, background: C.rani, color: "#fff", fontSize: 25, textAlign: "center", marginLeft: 4 }}>2</b></span>
@@ -119,7 +119,7 @@ const DOUBTS = [["Sugar", "चीनी अंदाज़ से", "She never s
 const Ask = () => {
   const f = useCurrentFrame();
   return (
-    <AbsoluteFill style={{ background: "radial-gradient(circle at 30% 15%, #d01c62, #a30f49 55%, #7a0936)", clipPath: go(f, 0, 0.8, IO) < 1 ? `circle(${30 + 2100 * go(f, 0, 0.8, IO)}px at 630px 218px)` : undefined, fontFamily: UI, color: C.ink, overflow: "hidden" }}>
+    <AbsoluteFill style={{ background: "radial-gradient(circle at 30% 15%, #d01c62, #a30f49 55%, #7a0936)", clipPath: go(f, 0, 0.8, IO) < 1 ? `circle(${30 + 2100 * go(f, 0, 0.8, IO)}px at 1564px 218px)` : undefined, fontFamily: UI, color: C.ink, overflow: "hidden" }}>
       <Rings x={1700} y={120} color="#e8487f" o={0.55} />
       <div style={{ position: "absolute", left: 110, right: 110, top: 66, display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
         <Words text="Ask Dadi" at={0.1} style={{ fontSize: 132, lineHeight: 1.1, fontWeight: 700, letterSpacing: "-.03em", color: C.paper }} />
@@ -127,7 +127,7 @@ const Ask = () => {
       </div>
       {DOUBTS.map(([name, quote, why, time, q, en], i) => { const a = 0.5 + i * 0.75, p = go(f, a, 0.8), k = go(f, 2.5 + i * 0.8, 0.6); return (
         <div key={i} style={{ position: "absolute", left: 110, top: 262 + i * 378 + (1 - p) * 140, width: 1700, height: 348, borderRadius: 36, overflow: "hidden", background: C.paper, boxShadow: "0 50px 110px rgba(60,0,26,.45)", opacity: p }}>
-          <div style={{ position: "absolute", left: 0, top: 0, width: 440, height: 348, overflow: "hidden" }}>{i ? <Shot dir="c_stir" frame={f * 0.4} style={{ transform: "scale(1.25)" }} /> : <Shot dir="c_pour" frame={f * 0.35} style={{ transform: "scale(1.6) translate(-4%, -17%)" }} />}</div>
+          <div style={{ position: "absolute", left: 0, top: 0, width: 440, height: 348, overflow: "hidden" }}>{i ? <Shot dir="c_fold" frame={f * 0.4} style={{ transform: "scale(1.12)" }} /> : <Shot dir="c_handful" frame={50 + f * 0.35} style={{ transform: "scale(1.12)" }} />}</div>
           <div style={{ position: "absolute", left: 494, top: 44 }}>
             <div style={{ fontSize: 68, lineHeight: "72px", fontWeight: 700, letterSpacing: "-.02em" }}>{name}</div>
             <div style={{ fontFamily: HER, fontSize: 48, lineHeight: "74px", color: C.soft }}>{quote}</div>
@@ -168,7 +168,7 @@ const Aws = () => {
       <Back dir="c_ghee" frame={120} b={0.34} />
       <div style={{ position: "absolute", inset: 0, transform: `translate3d(${-x}px,0,0)` }}>
         <Stage i={0} x={x} f={f} name="Amazon S3" role="Keeps her video safe">
-          <div style={{ position: "absolute", inset: "50px 0 auto", height: 585, borderRadius: 28, overflow: "hidden", transform: `translate(${-1200 * (1 - up)}px, ${-88 * (1 - up)}px) scale(${mix(0.62, 1, up)})`, boxShadow: sh }}><Shot dir="c_pour" frame={123 + f * 0.35} style={{ transform: `scale(${mix(1.6, 1.15, up)}) translate(${-4 * (1 - up)}%, ${mix(-17, -6, up)}%)` }} /></div>
+          <div style={{ position: "absolute", inset: "50px 0 auto", height: 585, borderRadius: 28, overflow: "hidden", transform: `translate(${-1200 * (1 - up)}px, ${-88 * (1 - up)}px) scale(${mix(0.62, 1, up)})`, boxShadow: sh }}><Shot dir="c_handful" frame={173 + f * 0.35} style={{ transform: `scale(${mix(1.12, 1.04, up)})` }} /></div>
           <div style={{ position: "absolute", left: 0, top: 672, fontFamily: UI, fontSize: 42, color: C.ghee, opacity: go(f, 1.1, 0.4) }}>videos/dadi.mp4</div>
         </Stage>
         <Stage i={1} x={x} f={f} name="Amazon Transcribe" role="Every Hindi word, with its own time">
