@@ -65,7 +65,34 @@ Resources:
       EnableTokenRevocation: true
   Look:
     Type: AWS::Cognito::ManagedLoginBranding
-    Properties: {UserPoolId: !Ref People, ClientId: !Ref Client, UseCognitoProvidedValues: true}
+    Properties:
+      UserPoolId: !Ref People
+      ClientId: !Ref Client
+      Settings:  # the app's own dark brown and yellow
+        categories:
+          global: {colorSchemeMode: DARK, pageHeader: {enabled: false}, pageFooter: {enabled: false}, spacingDensity: REGULAR}
+        components:
+          pageBackground: {image: {enabled: false}, darkMode: {color: 1b110aff}}
+          pageText: {darkMode: {headingColor: fff1deff, bodyColor: d9c9b5ff, descriptionColor: d9c9b5ff}}
+          form: {borderRadius: 22, backgroundImage: {enabled: false}, darkMode: {backgroundColor: 2a1b11ff, borderColor: 4d3a2bff}}
+          primaryButton:
+            darkMode:
+              defaults: {backgroundColor: f3ab24ff, textColor: 2a1604ff}
+              hover: {backgroundColor: ffc75aff, textColor: 2a1604ff}
+              active: {backgroundColor: ffc75aff, textColor: 2a1604ff}
+          secondaryButton:
+            darkMode:
+              defaults: {backgroundColor: 2a1b11ff, borderColor: 8a7158ff, textColor: fff1deff}
+              hover: {backgroundColor: 3d291aff, borderColor: fff1deff, textColor: fff1deff}
+              active: {backgroundColor: 3d291aff, borderColor: fff1deff, textColor: fff1deff}
+        componentClasses:
+          buttons: {borderRadius: 24}
+          input: {borderRadius: 12, darkMode: {defaults: {backgroundColor: 1b110aff, borderColor: 8a7158ff}, placeholderColor: b09c86ff}}
+          inputLabel: {darkMode: {textColor: fff1deff}}
+          inputDescription: {darkMode: {textColor: b09c86ff}}
+          link: {darkMode: {defaults: {textColor: f3ab24ff}, hover: {textColor: ffc75aff}}}
+          focusState: {darkMode: {borderColor: f3ab24ff}}
+          divider: {darkMode: {borderColor: 4d3a2bff}}
   Logs:
     Type: AWS::Logs::LogGroup
     Properties: {LogGroupName: /aws/lambda/andaaz-se, RetentionInDays: 14}
