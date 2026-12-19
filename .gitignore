@@ -1,0 +1,15 @@
+.env
+.venv/
+__pycache__/
+*.mp4
+*.mov
+results/
+*.webm
+test-videos.md
+node_modules/
+.DS_Store
+film/public/
+film/out/
+film/blender/*.blend*
+*.wav
+*.mp3

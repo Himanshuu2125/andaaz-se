@@ -1,0 +1,72 @@
+import React from "react";
+import { AbsoluteFill, Easing, Img, interpolate, staticFile, useCurrentFrame } from "remotion";
+import { loadFont as latin } from "@remotion/google-fonts/AnekLatin";
+import { loadFont as deva } from "@remotion/google-fonts/AnekDevanagari";
+import { loadFont as tiro } from "@remotion/google-fonts/TiroDevanagariHindi";
+const w = { weights: ["400", "500", "600", "700"], subsets: ["latin"] };
+latin("normal", w);
+deva("normal", { ...w, subsets: ["devanagari"] });
+tiro("normal", { weights: ["400"], subsets: ["devanagari", "latin"] });
+
+export const UI = '"Anek Latin","Anek Devanagari",sans-serif';
+export const HER = '"Tiro Devanagari Hindi",serif';
+export const C = { night: "#0b0907", steel: "#eef0ef", sheet: "#fbfcfb", ink: "#17211d", soft: "#56625c", line: "#d5dbd7", carrot: "#c8430a", gulabi: "#a3195b", gulabiBg: "#f8e6ee", ghee: "#f0b455", cream: "#f6efe4" };
+export const FPS = 60;
+export const s = (x) => Math.round(x * FPS);
+export const OUT = Easing.bezier(0.16, 1, 0.3, 1);
+export const IO = Easing.bezier(0.7, 0, 0.15, 1);
+export const IN = Easing.bezier(0.5, 0, 0.9, 0.4);
+// progress 0..1 from second `at`, lasting `d` seconds
+export const go = (f, at, d = 1, easing = OUT) => interpolate(f, [at * FPS, (at + d) * FPS], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing });
+export const mix = (a, b, t) => a + (b - a) * t;
+
+// words rise into focus one after another, and leave together. Never splits a Hindi word.
+export const Words = ({ text, at, out, gap = 0.05, d = 0.75, style }) => {
+  const f = useCurrentFrame();
+  const o = out ? go(f, out, 0.3, IN) : 0;
+  return (
+    <div style={{ ...style, opacity: 1 - o, transform: `translateY(${-18 * o}px)`, filter: o ? `blur(${o * 8}px)` : undefined }}>
+      {text.split(" ").map((word, i) => {
+        const p = go(f, at + i * gap, d);
+        return <span key={i} style={{ display: "inline-block", whiteSpace: "pre", opacity: p, transform: `translateY(${(1 - p) * 0.42}em)`, filter: p < 1 ? `blur(${(1 - p) * 12}px)` : undefined }}>{word + " "}</span>;
+      })}
+    </div>
+  );
+};
+
+const LAST = { pour60: 835, end60: 295, c_ghee: 334, c_sugar: 321, c_stir: 151, c_milk: 247, c_carrot: 295, c_taste: 397 };
+export const Shot = ({ dir, frame, style }) => <Img src={staticFile(`${dir}/${String(Math.min(LAST[dir], Math.max(0, Math.round(frame)))).padStart(4, "0")}.jpg`)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", ...style }} />;
+export const Vignette = ({ o = 0.55 }) => <AbsoluteFill style={{ background: `radial-gradient(ellipse at 50% 46%, transparent 42%, rgba(4,3,2,${o}) 100%)` }} />;
+export const Night = () => <AbsoluteFill style={{ background: "radial-gradient(ellipse 70% 80% at 28% 30%, #2a2018 0%, #130f0c 46%, #080605 100%)" }} />;
+
+export const Wave = ({ n = 44, w, h, color, seed = 1, on = 1 }) => {
+  const f = useCurrentFrame() * 0.55;
+  return (
+    <svg width={w} height={h} style={{ display: "block" }}>
+      {Array.from({ length: n }, (_, i) => {
+        const a = Math.abs(Math.sin(i * 0.9 * seed + f * 0.17) * Math.sin(i * 0.31 + f * 0.09 * seed)) * (0.35 + 0.65 * Math.sin((Math.PI * (i + 0.5)) / n));
+        const b = Math.max(3, a * h * on);
+        return <rect key={i} x={(i * w) / n} y={(h - b) / 2} width={Math.max(2, w / n - 4)} height={b} rx={2} fill={color} />;
+      })}
+    </svg>
+  );
+};
+
+export const Row = ({ name, quote, amount, time, ask, quoteP = 1, amountP = 1, on = 0, style }) => {
+  const col = ask ? C.gulabi : C.carrot;
+  return (
+    <div style={{ position: "relative", height: 142, borderTop: `1.5px solid ${C.line}`, fontFamily: UI, color: C.ink, ...style }}>
+      <div style={{ position: "absolute", inset: "0 -24px", background: "#f3ebe4", opacity: on, borderRadius: 12 }} />
+      <div style={{ position: "absolute", left: 0, top: 26, fontSize: 36, lineHeight: 1.2, fontWeight: 600 }}>{name}</div>
+      <div style={{ position: "absolute", left: 0, top: 77, fontFamily: HER, fontSize: 29, lineHeight: 1.4, color: C.soft, opacity: quoteP }}>{quote}</div>
+      <div style={{ position: "absolute", right: 0, top: 26, fontSize: 36, lineHeight: 1.2, fontWeight: 600, textAlign: "right", color: ask ? C.gulabi : C.ink, opacity: amountP, transform: `translateY(${(1 - amountP) * 16}px)`, filter: amountP < 1 ? `blur(${(1 - amountP) * 8}px)` : undefined }}>{amount}</div>
+      <div style={{ position: "absolute", right: 0, top: 81, fontSize: 25, lineHeight: 1.4, fontWeight: 500, color: col, fontVariantNumeric: "tabular-nums", opacity: amountP }}>{time}</div>
+    </div>
+  );
+};
+export const LINES = [
+  { name: "Carrots", quote: "डेढ़ किलो गाजर", said: "पहले डेढ़ किलो गाजर", amount: "1.5 kg", time: "She said it, 0:12" },
+  { name: "Milk", quote: "एक लीटर दूध", said: "फिर एक लीटर दूध", amount: "1 litre", time: "She said it, 0:41" },
+  { name: "Ghee", quote: "घी, बस इतना सा", said: "घी, बस इतना सा", amount: "2 to 3 tbsp", time: "She showed it, 1:07" },
+  { name: "Sugar", quote: "चीनी अंदाज़ से", said: "और चीनी अंदाज़ से", amount: "Ask Dadi", time: "Not clear, 2:20", ask: true },
+];

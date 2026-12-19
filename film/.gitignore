@@ -1,0 +1,12 @@
+node_modules/
+out/
+public/pour/
+public/end/
+render.log
+public/her/
+public/pour60/
+public/end60/
+public/c_*/
+public/dadi/
+public/try/
+__pycache__/

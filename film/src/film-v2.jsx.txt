@@ -1,0 +1,237 @@
+import React from "react";
+import { AbsoluteFill, Audio, Composition, Easing, Sequence, registerRoot, staticFile, useCurrentFrame } from "remotion";
+import { C, FPS, HER, IN, IO, LINES, Night, OUT, Row, Shot, UI, Vignette, Wave, Words, go, mix, s } from "./kit";
+const LIN = (x) => x;
+const SNAP = Easing.bezier(0.2, 0.9, 0.2, 1);
+
+// every scene pushes in as it arrives and through as it leaves, so cuts feel like one move
+const Move = ({ d, children, inn = 0.45, out = 0.4, z = 0.07 }) => {
+  const f = useCurrentFrame(); const a = inn ? go(f, 0, inn, SNAP) : 1, b = out ? go(f, d - out, out, IN) : 0;
+  return <AbsoluteFill style={{ opacity: Math.min(1, a * 1.6) * (1 - b), transform: `scale(${1 - z * (1 - a) + z * 1.6 * b})`, filter: b > 0.02 ? `blur(${b * 14}px)` : undefined }}>{children}</AbsoluteFill>;
+};
+const Clip = ({ dir, from = 0, speed = 1, z0 = 1, z1 = 1.06, d = 4, o = "50% 50%", punch = 0.06 }) => {
+  const f = useCurrentFrame();
+  return <AbsoluteFill style={{ overflow: "hidden", background: "#000" }}><Shot dir={dir} frame={from + f * speed} style={{ transformOrigin: o, transform: `scale(${mix(z0, z1, go(f, 0, d, LIN)) + punch * (1 - go(f, 0, 0.5, OUT))})` }} /><Vignette o={0.5} /></AbsoluteFill>;
+};
+
+// 1. her kitchen, then the katori, then the freeze
+const Open = () => {
+  const f = useCurrentFrame();
+  return (
+    <AbsoluteFill style={{ background: "#000" }}>
+      <Sequence durationInFrames={s(3.5)}><Clip dir="c_ghee" from={30} d={3.5} z0={1.02} z1={1.12} o="40% 60%" punch={0} /><AbsoluteFill style={{ background: "#000", opacity: 1 - go(f, 0, 0.6, IO) }} /></Sequence>
+      <Sequence from={s(3.5)} durationInFrames={s(2.5)}>
+        <Clip dir="c_sugar" from={150} d={2.5} z0={1.22} z1={1.34} o="52% 92%" />
+        <AbsoluteFill style={{ background: "linear-gradient(90deg, rgba(0,0,0,.72), transparent 62%)" }} />
+        <AbsoluteFill style={{ justifyContent: "flex-start", paddingTop: 150, paddingLeft: 120 }}>
+          <Words text="बस, इतना सा!" at={0.35} gap={0.12} style={{ fontFamily: HER, fontSize: 150, lineHeight: 1.45, color: C.cream, textShadow: "0 2px 40px rgba(0,0,0,.8)" }} />
+        </AbsoluteFill>
+      </Sequence>
+      <Sequence from={s(6)}><Katori /></Sequence>
+    </AbsoluteFill>
+  );
+};
+const katoriFrame = (f) => (f < s(2) ? 290 + (f / s(2)) * 130 : 420 + 415 * go(f, 2, 3.9, Easing.bezier(0.3, 0.1, 0.25, 1)));
+const Katori = () => {
+  const f = useCurrentFrame(); const t = f / FPS; const hit = t > 2 ? Math.exp(-(t - 2) * 7) : 0;
+  return (
+    <AbsoluteFill style={{ background: "#000" }}>
+      <Shot dir="pour60" frame={katoriFrame(f)} style={{ transform: `scale(${1 + 0.05 * (1 - go(f, 0, 0.5)) + 0.03 * hit})` }} /><Vignette />
+      <AbsoluteFill style={{ background: "#fff", opacity: hit * 0.12 }} />
+      <div style={{ position: "absolute", left: 120, top: 392 }}><Words text="कितना?" at={2.5} d={1} style={{ fontFamily: HER, fontSize: 172, lineHeight: 1.45, color: C.cream }} /></div>
+      <div style={{ position: "absolute", left: 128, top: 652 }}><Words text="How much?" at={3.0} style={{ fontFamily: UI, fontSize: 46, fontWeight: 500, color: "rgba(246,239,228,.7)" }} /></div>
+    </AbsoluteFill>
+  );
+};
+
+// 2. her words become the recipe
+const T = [0.9, 2.9, 4.9, 6.9];
+const PIC = [["c_carrot", 0], ["c_milk", 20], ["c_ghee", 60], ["c_sugar", 110]];
+const Become = () => {
+  const f = useCurrentFrame();
+  const b = go(f, 0, 1.15, IO), sh = go(f, 0.55, 1.0);
+  const PX = 110, PY = 150, PW = 900, sc = mix(1, PW / 1920, b);
+  return (
+    <AbsoluteFill style={{ perspective: 2300, overflow: "hidden" }}>
+      <Night />
+      <AbsoluteFill style={{ transformStyle: "preserve-3d", transform: `translateZ(${-60 * b}px) rotateY(${8 * b - 13 * go(f, 0.8, 10.5, LIN)}deg) rotateX(${2 * b}deg)` }}>
+        <div style={{ position: "absolute", left: PX * b, top: PY * b, width: 1920, height: 1080, transformOrigin: "0 0", transform: `scale(${sc})`, borderRadius: 44 * b, overflow: "hidden", boxShadow: `0 90px 170px rgba(0,0,0,${0.75 * b}), 0 0 0 ${2.5 * b}px rgba(255,235,205,.18)` }}>
+          {PIC.map(([dir, from], i) => { const st = i ? T[i] - 0.15 : 0.35, p = go(f, st, i ? 0.3 : 0.5, IO); return f >= s(st) && (i === 3 || f < s(T[i + 1] + 0.3)) ? <AbsoluteFill key={i} style={{ opacity: p }}><Shot dir={dir} frame={from + (f - s(st)) * 0.9} style={{ transform: `scale(${1.12 - 0.1 * go(f, st, 2.4)})` }} /></AbsoluteFill> : null; })}
+          {f < s(0.9) && <AbsoluteFill style={{ opacity: 1 - go(f, 0.35, 0.5, IO) }}><Shot dir="pour60" frame={835} /></AbsoluteFill>}
+        </div>
+        <div style={{ position: "absolute", left: PX, top: 690, opacity: go(f, 0.8, 0.6) }}><Wave w={PW} h={60} n={76} color="rgba(240,180,85,.85)" /></div>
+        <div style={{ position: "absolute", left: 1100, top: 116, width: 716, height: 848, borderRadius: 28, background: C.sheet, opacity: sh, transform: `translateX(${(1 - sh) * 320}px) translateZ(${(1 - sh) * -400}px)`, boxShadow: "0 90px 170px rgba(0,0,0,.65)", padding: "52px 52px 0", boxSizing: "border-box", fontFamily: UI, color: C.ink }}>
+          <div style={{ fontSize: 64, lineHeight: 1.05, fontWeight: 700, letterSpacing: "-.02em" }}>Gajar ka halwa</div>
+          <div style={{ fontSize: 25, color: C.soft, margin: "14px 0 36px" }}>In her words</div>
+          {LINES.map((l, i) => <Row key={i} {...l} quoteP={f >= s(T[i] + 1.4) ? 1 : 0} amountP={go(f, T[i] + 1.4, 0.6)} style={{ opacity: go(f, T[i] + 0.6, 0.5) }} on={l.ask ? 0 : 0.9 * go(f, T[i] + 1.4, 0.2) * (1 - go(f, T[i] + 1.6, 0.8, IO))} />)}
+        </div>
+        {LINES.map((l, i) => {
+          const a = T[i], fly = go(f, a + 0.65, 0.75, IO);
+          if (f < s(a) || f >= s(a + 1.4)) return null;
+          const y1 = 116 + 52 + 67 + 14 + 33 + 36 + i * 143.5 + 79, arc = Math.sin(Math.PI * fly);
+          return <div key={i} style={{ position: "absolute", left: 0, top: 0, transform: `translate3d(${mix(PX, 1152, fly)}px, ${mix(785, y1, fly) - arc * 130}px, ${arc * 160}px) scale(${mix(74, 29, fly) / 74})`, transformOrigin: "0 0", fontFamily: HER, fontSize: 74, lineHeight: 1.4, whiteSpace: "nowrap", filter: arc > 0.1 && fly < 1 ? `blur(${arc * 1.6}px)` : undefined, color: fly < 0.55 ? C.cream : `color-mix(in srgb, ${C.cream}, ${C.soft} ${Math.min(100, (fly - 0.55) * 240)}%)` }}><Words text={l.quote} at={a} gap={0.07} d={0.45} /></div>;
+        })}
+      </AbsoluteFill>
+    </AbsoluteFill>
+  );
+};
+
+// 3. the name
+const Title = () => {
+  const f = useCurrentFrame();
+  return (
+    <AbsoluteFill style={{ background: C.steel, alignItems: "center", justifyContent: "center" }}>
+      <div style={{ transform: `scale(${0.94 + 0.06 * go(f, 0, 0.8) + 0.03 * go(f, 0, 2.6, LIN)})`, textAlign: "center" }}>
+        <Words text="अंदाज़ से" at={0.02} gap={0.14} d={0.7} style={{ fontFamily: HER, fontSize: 270, lineHeight: 1.4, color: C.ink }} />
+        <Words text="Dadi's recipes, written down." at={0.5} style={{ fontFamily: UI, fontSize: 50, fontWeight: 500, color: C.soft, marginTop: -6 }} />
+      </div>
+    </AbsoluteFill>
+  );
+};
+
+// 4. the app
+const App = () => {
+  const f = useCurrentFrame();
+  const inn = go(f, 0, 1.2), flat = go(f, 0.5, 1.5, IO);
+  const tapM = go(f, 2.6, 0.35), tapG = go(f, 4.6, 0.35), push = go(f, 2.9, 1.6, IO);
+  const k = f >= s(4.7) ? 2 : f >= s(2.7) ? 1 : 0;
+  const at = [0, 2.7, 4.7][k];
+  const clip = [["c_carrot", 60], ["c_milk", 20], ["c_ghee", 70]][k];
+  const head = k === 2 ? mix(0.2, 0.34, go(f, 4.65, 0.5, IO)) : k === 1 ? mix(0.08, 0.2, go(f, 2.65, 0.5, IO)) : 0.06 + f * 0.0001;
+  const info = [null, ["Milk, at 0:41", "एक लीटर दूध", "She said it, so it's her number."], ["Ghee, at 1:07", "घी, बस इतना सा", "She showed it. About 2 to 3 tablespoons."]][k];
+  const touch = go(f, 2.0, 0.6) * (1 - go(f, 5.0, 0.35)), ty = mix(436, 578, go(f, 3.9, 0.6, IO));
+  const press = Math.sin(Math.PI * go(f, 2.5, 0.3, LIN)) + Math.sin(Math.PI * go(f, 4.5, 0.3, LIN));
+  return (
+    <AbsoluteFill style={{ background: "linear-gradient(160deg,#f7f8f7,#dfe4e1)", perspective: 2400, overflow: "hidden" }}>
+      <div style={{ position: "absolute", left: 140, top: 70, width: 1640, height: 940, borderRadius: 30, background: C.steel, overflow: "hidden", fontFamily: UI, color: C.ink,
+        boxShadow: `0 ${mix(120, 50, flat)}px ${mix(200, 110, flat)}px rgba(23,33,29,.26), 0 0 0 1.5px rgba(23,33,29,.08)`, transformOrigin: "46% 55%",
+        transform: `translateY(${(1 - inn) * 420}px) rotateX(${mix(34, 0, flat)}deg) rotateZ(${mix(-9, 0, flat)}deg) rotateY(${mix(18, 0, flat)}deg) scale(${mix(0.84, 1, flat) + push * 0.08 + 0.02 * go(f, 4, 4, LIN)})` }}>
+        <div style={{ position: "absolute", left: 48, top: 26, fontFamily: HER, fontSize: 42, lineHeight: 1.4 }}>अंदाज़ से</div>
+        <div style={{ position: "absolute", right: 48, top: 38, fontSize: 24, color: C.soft }}>Sample recipe</div>
+        <div style={{ position: "absolute", left: 48, top: 112, width: 760, height: 428, borderRadius: 18, overflow: "hidden" }}><Shot dir={clip[0]} frame={clip[1] + f - s(at)} style={{ transform: `scale(${1 + 0.08 * (1 - go(f, at, 0.5))})` }} /></div>
+        <div style={{ position: "absolute", left: 48, top: 578, width: 760, height: 4, borderRadius: 2, background: C.line }}>
+          <div style={{ height: 4, width: `${head * 100}%`, background: C.ink, borderRadius: 2 }} />
+          {[0.06, 0.2, 0.34, 0.7].map((x, i) => <div key={i} style={{ position: "absolute", left: `${x * 100}%`, top: -7, width: 18, height: 18, marginLeft: -9, borderRadius: 9, background: i === 3 ? C.gulabi : C.carrot, transform: `scale(${1 + 0.6 * (i === 1 ? tapM * (1 - tapG) : i === 2 ? tapG : 0)})` }} />)}
+        </div>
+        {info && <React.Fragment key={k}>
+          <div style={{ position: "absolute", left: 48, top: 628 }}><Words text={info[0]} at={at + 0.1} style={{ fontSize: 28, color: C.soft }} /></div>
+          <div style={{ position: "absolute", left: 48, top: 666 }}><Words text={info[1]} at={at + 0.15} style={{ fontFamily: HER, fontSize: 72, lineHeight: 1.45 }} /></div>
+          <div style={{ position: "absolute", left: 48, top: 784 }}><Words text={info[2]} at={at + 0.4} gap={0.03} style={{ fontSize: 34, fontWeight: 500 }} /></div>
+        </React.Fragment>}
+        <div style={{ position: "absolute", left: 856, top: 112, width: 736, height: 800, borderRadius: 24, background: C.sheet, padding: "44px 48px", boxSizing: "border-box" }}>
+          <div style={{ fontSize: 60, lineHeight: 1.05, fontWeight: 700, letterSpacing: "-.02em", marginBottom: 46 }}>Gajar ka halwa</div>
+          {LINES.map((l, i) => <Row key={i} {...l} on={i === 1 ? tapM * (1 - tapG) : i === 2 ? tapG : 0} />)}
+        </div>
+        <div style={{ position: "absolute", left: 1300 + (1 - go(f, 2.0, 0.6)) * 130, top: ty + (1 - go(f, 2.0, 0.6)) * 160, width: 68, height: 68, margin: -34, borderRadius: 34, background: "rgba(23,33,29,.24)", opacity: touch, transform: `scale(${1.1 - 0.35 * press})` }} />
+      </div>
+    </AbsoluteFill>
+  );
+};
+
+// 5. ask dadi
+const Ask = () => {
+  const f = useCurrentFrame();
+  const q = go(f, 0.3, 0.7), r = go(f, 4.05, 0.6), row = go(f, 6.25, 0.7, IO), fill = go(f, 6.75, 0.5);
+  const card = { position: "absolute", borderRadius: 40, padding: "36px 54px", boxSizing: "border-box" };
+  return (
+    <AbsoluteFill style={{ perspective: 2200, background: "#000", overflow: "hidden" }}>
+      <Shot dir="c_sugar" frame={120 + f * 0.35} style={{ filter: `blur(${4 + 14 * row}px) brightness(${0.8 - 0.3 * row})`, transform: `scale(${1.12 + 0.1 * go(f, 0, 8, LIN)})`, transformOrigin: "50% 80%" }} />
+      <div style={{ position: "absolute", inset: 0, opacity: 1 - row, transform: `translateY(${-140 * row}px) scale(${1 - 0.08 * row})` }}>
+        <div style={{ ...card, left: 210, top: 190, background: C.gulabi, color: "#fff", opacity: Math.min(1, q * 1.5), transform: `translate3d(${(1 - q) * -160}px,${(1 - q) * 60}px,0) rotateY(${(1 - q) * 28}deg)`, boxShadow: "0 60px 120px rgba(0,0,0,.5)" }}>
+          <div style={{ fontFamily: HER, fontSize: 104, lineHeight: 1.45 }}>दादी, चीनी कितनी?</div><div style={{ fontFamily: UI, fontSize: 38, opacity: 0.85 }}>Dadi, how much sugar?</div>
+        </div>
+        <div style={{ ...card, right: 210, top: 600, background: "#fff", color: C.ink, opacity: Math.min(1, r * 1.5), transform: `translate3d(${(1 - r) * 160}px,${(1 - r) * 60}px,0) rotateY(${(1 - r) * -28}deg)`, boxShadow: "0 60px 120px rgba(0,0,0,.5)", display: "flex", gap: 48, alignItems: "center" }}>
+          <Wave w={250} h={110} n={24} color={C.gulabi} seed={1.3} on={1 - go(f, 6.0, 0.3)} />
+          <div><div style={{ fontFamily: HER, fontSize: 104, lineHeight: 1.45 }}>एक कटोरी, बेटा!</div><div style={{ fontFamily: UI, fontSize: 38, color: C.soft }}>One katori, dear!</div></div>
+        </div>
+      </div>
+      <div style={{ position: "absolute", left: 360, top: 450, width: 1200, opacity: row, transform: `translateY(${(1 - row) * 220}px) scale(${1.28 + 0.03 * go(f, 6.2, 3, LIN)})` }}>
+        <div style={{ position: "relative", background: C.sheet, borderRadius: 24, padding: "0 48px", boxShadow: "0 60px 130px rgba(0,0,0,.55)" }}>
+          {fill < 0.5 ? <Row {...LINES[3]} style={{ borderTop: 0 }} amountP={1 - Math.min(1, fill * 2)} /> : <Row name="Sugar" quote="एक कटोरी" amount="1 katori" time="Dadi answered" style={{ borderTop: 0 }} quoteP={fill * 2 - 1} amountP={fill * 2 - 1} />}
+        </div>
+      </div>
+    </AbsoluteFill>
+  );
+};
+
+// 6. how it works
+const HI = [["घी", "1:06.9"], ["बस", "1:07.4"], ["इतना", "1:07.8"], ["सा", "1:08.1"]];
+const A = [0.1, 2.6, 7.3, 11.0];
+const Stage = ({ i, x, name, role, children, f }) => (
+  <div style={{ position: "absolute", left: i * 1920, top: 0, width: 1920, height: 1080 }}>
+    <div style={{ position: "absolute", left: 132, top: 366, width: 760, fontFamily: UI, color: C.cream, transform: `translateX(${(i * 1920 - x) * 0.18}px)` }}>
+      <Words text={name} at={A[i]} style={{ fontSize: 108, lineHeight: 1.04, fontWeight: 600, letterSpacing: "-.025em" }} />
+      <Words text={role} at={A[i] + 0.15} gap={0.03} style={{ fontSize: 42, lineHeight: 1.35, marginTop: 26, color: "rgba(246,239,228,.68)" }} />
+    </div>
+    <div style={{ position: "absolute", left: 930, top: 190, width: 870, height: 700, perspective: 1800 }}>
+      <div style={{ width: "100%", height: "100%", transformStyle: "preserve-3d", transform: `rotateY(${-17 + 12 * go(f, A[i], 5, LIN)}deg) rotateX(3deg)`, position: "relative" }}>{children}</div>
+    </div>
+  </div>
+);
+const Aws = () => {
+  const f = useCurrentFrame();
+  const x = 1920 * (go(f, 2.25, 0.95, IO) + go(f, 6.95, 0.95, IO) + go(f, 10.6, 0.95, IO));
+  const sh = "0 80px 140px rgba(0,0,0,.6), inset 0 0 0 1.5px rgba(255,238,212,.16)";
+  const up = go(f, 0.1, 0.9), zoom = go(f, 7.8, 1.5, IO), br = go(f, 9.0, 0.5);
+  return (
+    <AbsoluteFill style={{ overflow: "hidden" }}>
+      <Night />
+      <div style={{ position: "absolute", inset: 0, transform: `translate3d(${-x}px,0,0)` }}>
+        <Stage i={0} x={x} f={f} name="Amazon S3" role="Keeps her video safe">
+          <div style={{ position: "absolute", inset: "50px 0 auto", height: 489, borderRadius: 28, overflow: "hidden", transform: `translateY(${(1 - up) * 260}px)`, boxShadow: sh }}><Shot dir="c_carrot" frame={40 + f} /></div>
+          <div style={{ position: "absolute", left: 0, top: 572, fontFamily: UI, fontSize: 36, color: C.ghee, opacity: go(f, 0.7, 0.5) }}>videos/dadi.mp4</div>
+        </Stage>
+        <Stage i={1} x={x} f={f} name="Amazon Transcribe" role="Turns her Hindi into words with times">
+          <div style={{ background: "linear-gradient(160deg,rgba(255,244,228,.14),rgba(255,244,228,.05))", boxShadow: sh, borderRadius: 28, position: "absolute", inset: "90px 0 110px", padding: "70px 56px", boxSizing: "border-box" }}>
+            <Wave w={758} h={140} n={60} color="rgba(240,180,85,.9)" />
+            <div style={{ display: "flex", justifyContent: "space-between", marginTop: 56 }}>
+              {HI.map(([a, b], i) => { const p = go(f, 3.5 + i * 0.5, 0.5); return <div key={i} style={{ opacity: p, transform: `translateY(${(1 - p) * 40}px) scale(${0.85 + 0.15 * p})`, textAlign: "center" }}><div style={{ fontFamily: HER, fontSize: 86, lineHeight: 1.4, color: C.cream }}>{a}</div><div style={{ fontFamily: UI, fontSize: 31, color: C.ghee, fontVariantNumeric: "tabular-nums" }}>{b}</div></div>; })}
+            </div>
+          </div>
+        </Stage>
+        <Stage i={2} x={x} f={f} name="Gemini" role="Zooms in on the moments that matter">
+          <div style={{ position: "absolute", inset: "50px 0 auto", height: 489, borderRadius: 28, overflow: "hidden", boxShadow: sh }}>
+            <Shot dir="c_ghee" frame={60 + Math.max(0, f - s(7.2)) * 0.45} style={{ transform: `scale(${1 + 1.5 * zoom})`, transformOrigin: "48% 55%" }} />
+            <div style={{ position: "absolute", left: "50%", top: "50%", width: 330, height: 300, opacity: br, transform: `translate(-50%,-50%) scale(${1.35 - 0.35 * br})`, border: `4px solid ${C.ghee}`, borderRadius: 24 }} />
+          </div>
+          <div style={{ position: "absolute", left: 0, top: 572, fontFamily: UI, fontSize: 46, fontWeight: 600, color: C.cream }}><Words text="About 2 to 3 tablespoons" at={9.1} /></div>
+        </Stage>
+        <Stage i={3} x={x} f={f} name="Strands Agents" role="Writes the recipe. Checks every quote.">
+          <div style={{ position: "absolute", inset: "30px 0 auto", background: C.sheet, borderRadius: 28, padding: "14px 50px 14px", boxShadow: sh }}>
+            {LINES.map((l, i) => { const p = go(f, 11.3 + i * 0.25, 0.5); return <div key={i} style={{ opacity: p, transform: `translateY(${(1 - p) * 50}px)` }}><Row {...l} style={i ? {} : { borderTop: 0 }} /></div>; })}
+          </div>
+        </Stage>
+      </div>
+    </AbsoluteFill>
+  );
+};
+
+// 7. she tastes it, and the close
+const End = () => {
+  const f = useCurrentFrame();
+  return (
+    <AbsoluteFill style={{ background: "#000" }}>
+      <Shot dir="end60" frame={f * 1.5} /><Vignette o={0.5} />
+      <div style={{ position: "absolute", left: 132, top: 330 }}>
+        <Words text="अंदाज़ से" at={1.5} gap={0.14} style={{ fontFamily: HER, fontSize: 180, lineHeight: 1.4, color: C.cream }} />
+        <Words text="Her recipe. Now yours too." at={2.1} style={{ fontFamily: UI, fontSize: 48, fontWeight: 500, color: "rgba(246,239,228,.75)", marginLeft: 8 }} />
+      </div>
+      <div style={{ position: "absolute", left: 140, bottom: 64, fontFamily: UI, fontSize: 25, color: "rgba(246,239,228,.6)", opacity: go(f, 2.8, 0.6) }}>Dadi's scenes and all voices made with Gemini</div>
+      <AbsoluteFill style={{ background: "#000", opacity: go(f, 6.0, 0.9, IO) }} />
+    </AbsoluteFill>
+  );
+};
+
+const CUTS = [
+  [Open, 0, 12, { inn: 0, out: 0 }], [Become, 12, 10.5, { inn: 0 }], [Title, 22.1, 2.9, {}], [App, 24.6, 8.4, {}], [Ask, 32.7, 8.3, {}], [Aws, 40.7, 14.8, {}],
+  [() => <Clip dir="c_taste" d={6.6} z0={1} z1={1.08} punch={0.03} />, 55.2, 6.6, {}], [End, 61.5, 7, { out: 0 }],
+];
+export const VO = [["1", 0.5], ["2", 3.8], ["3", 8.6], ["4", 12.8], ["5", 25.6], ["6", 33.0], ["6b", 37.0], ["7", 41.0], ["8", 48.3], ["9", 57.0]];
+const Film = () => (
+  <AbsoluteFill style={{ background: "#0b0907" }}>
+    {CUTS.map(([X, a, d, m], i) => <Sequence key={i} from={s(a)} durationInFrames={s(d)}><Move d={d} {...m}><X /></Move></Sequence>)}
+    {VO.map(([n, a]) => <Sequence key={n} from={s(a)}><Audio src={staticFile(`vo2/${n}.wav`)} volume={1} /></Sequence>)}
+    <Audio src={staticFile("mix.wav")} />
+  </AbsoluteFill>
+);
+registerRoot(() => <Composition id="Film" component={Film} width={1920} height={1080} fps={FPS} durationInFrames={s(68.5)} />);
