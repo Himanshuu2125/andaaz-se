@@ -15,7 +15,7 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).parent / ".env")
 
-from andaaz import aws, people, pipeline
+from andaaz import aws, gemini, people, pipeline
 from andaaz.log import log
 
 WEB = Path(__file__).parent / "web"
@@ -61,6 +61,11 @@ def setup():
 
 
 def upload(person, body):
+    try:
+        gemini.key()
+    except Exception as e:  # say so now, not after they have sent a whole video
+        log(f"no Gemini key: {type(e).__name__}")
+        raise Refused(503, "We cannot write recipes right now. Please try again later.") from None
     job = "web-" + secrets.token_hex(8)
     try:
         people.use_one(person, job)

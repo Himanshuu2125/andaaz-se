@@ -85,9 +85,10 @@ def main(path, job=None, tell=lambda stage: None):
     todo = look.moments(words, steps)
     log("close looks at", [stamp(m["t"]) for m in todo])
     tell("look")
-    with ThreadPoolExecutor(4) as ex:
-        closeups = list(ex.map(lambda m: cached(folder / f"look-{int(m['t']):04d}.json",
-                                                lambda: look.look_closer(web, words, duration, m, folder)), todo))
+    groups = [todo[i:i + look.TOGETHER] for i in range(0, len(todo), look.TOGETHER)]
+    with ThreadPoolExecutor(2) as ex:
+        closeups = sum(ex.map(lambda g: cached(folder / f"look-{int(g[0]['t']):04d}.json",
+                                               lambda: look.look_closer(web, words, duration, g, folder)), groups), [])
     relisten = cached(folder / "relisten.json", lambda: look.listen_again(web, words))
     tell("write")
     drafts = cached(folder / "drafts.json", lambda: writer.write(writer.evidence_text(words, relisten, steps, closeups)))

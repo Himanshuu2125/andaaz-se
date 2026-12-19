@@ -118,10 +118,10 @@ def test_full_run_and_cache():
 
     def fake(model, parts, shape, tries=3):
         calls.append(model)
-        if shape is look.Look:
-            if model != gemini.FAST and "sugar" in parts[-1]["text"]:
+        if shape == list[look.Look]:
+            if model != gemini.FAST:
                 raise RuntimeError("quota")
-            return {"ingredient": "x", "estimate": "1 tsp", "confidence": "high"}
+            return [{"moment": n, "ingredient": "x", "estimate": "1 tsp", "confidence": "high"} for n in (2, 1)]
         if shape == list[look.Heard]:
             return [{"clip": 0, "heard": "डेढ़ कप घी"}]
         return [step("00:02", "ghee"), step("00:11", "sugar")]
@@ -145,11 +145,11 @@ def test_full_run_and_cache():
                             "-f", "lavfi", "-i", "sine=duration=14", *codec, src], check=True)
             out = pipeline.main(src, tell=stages.append)
             assert stages[-5:] == ["prepare", "listen", "watch", "look", "write"]
-            closeups = [json.loads(f.read_text()) for f in sorted((Path(d) / out["job"]).glob("look-*.json"))]
-            assert [c["model"] for c in closeups] == [gemini.DEEP, gemini.FAST]
-            assert closeups[1]["confidence"] == "low", "fallback must not look certain"
+            closeups = sum((json.loads(f.read_text()) for f in sorted((Path(d) / out["job"]).glob("look-*.json"))), [])
+            assert [(c["time"], c["model"]) for c in closeups] == [("0:02", gemini.FAST), ("0:11", gemini.FAST)] and calls.count(gemini.FAST) == 2, "one request for both moments"
+            assert closeups[0]["confidence"] == closeups[1]["confidence"] == "low", "fallback must not look certain"
             assert out["recipe"]["ingredients"][0]["source"] == "said", "quote from the second listen counts"
-            photos = [c for x in closeups for c in x["photos"]] + [e["photo"] for e in r.all_evidence(out["recipe"])]
+            photos = [p.name for p in (Path(d) / out["job"]).glob("*-?.jpg")] + [e["photo"] for e in r.all_evidence(out["recipe"])]
             assert len(photos) >= 8 and all((Path(d) / out["job"] / f).exists() for f in photos)
             assert calls[0] == gemini.DEEP, "the best model watches the whole video first"
             assert all(m in calls for m in gemini.MODELS), "every model gets a try before Lite"
@@ -159,7 +159,7 @@ def test_full_run_and_cache():
 
 
 def test_schemas_are_self_contained():
-    for shape in (look.Look, list[look.Moment], list[look.Heard], r.Draft, writer.Review):
+    for shape in (list[look.Look], list[look.Moment], list[look.Heard], r.Draft, writer.Review):
         json.dumps(TypeAdapter(shape).json_schema())
 
 
@@ -167,12 +167,19 @@ def test_app_guards():
     saved = {}
     aws.load_json, aws.save_json = saved.get, saved.__setitem__
     started = set()
+    real = gemini.key
+
+    def missing():
+        raise KeyError("no key")
     people.who = {"good": "amma"}.get
     people.claim = lambda person, job: None if not job.endswith("ef") else job not in started and not started.add(job)
     post = lambda path, body, token="Bearer good": app.answer("POST", path, json.dumps(body).encode(), token)[0]
     mine = {"id": "web-0123456789abcdef"}
     assert post("/api/upload", {}, "") == post("/api/upload", {}, "Bearer bad") == post("/api/start", mine, "") == 401
     assert post("/api/start", {"id": "../x"}) == post("/api/start", {"id": "web-0123456789abcd00"}) == 404, "only your own upload"
+    gemini.key = missing
+    assert post("/api/upload", {}) == 503, "no AI key: say so before taking a video"
+    gemini.key = lambda: "x"
     ran, app.work = [], lambda job, person: ran.append((job, person))
     for _ in range(2):
         assert post("/api/start", mine) == 200
@@ -182,6 +189,7 @@ def test_app_guards():
         raise people.LimitReached("enough for today")
     people.use_one = full
     assert post("/api/upload", {}) == 429
+    gemini.key = real
     get = lambda path: app.answer("GET", path, b"")[0]
     assert get("/") == get("/app.js") == 200 and get("/../.env") == get("/../app.py") == get("/api/recipe/dadi-0000000000") == 404
     assert app.answer("POST", "/api/start", b"[]", "Bearer good")[0] == 400 == app.answer("POST", "/api/start", b"{", "Bearer good")[0]

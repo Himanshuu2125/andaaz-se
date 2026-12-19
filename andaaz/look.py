@@ -1,5 +1,6 @@
 """Find the moments where her words are not enough, and look at them closely."""
 import re, shutil, tempfile, time
+from pathlib import Path
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
@@ -71,6 +72,7 @@ def moments(words, steps):
 
 # ---------- close look: clip + sharp stills ----------
 class Look(BaseModel):
+    moment: int = Field(description="The number of the moment this is about")
     ingredient: str
     container: str = Field(description="Such as steel katori, tablespoon, hand")
     times_added: Optional[int]
@@ -80,32 +82,42 @@ class Look(BaseModel):
     conflict: str = Field(description="How on-screen text disagrees with the picture, or empty")
 
 
-ZOOM_PROMPT = """One moment from a home cooking video: a short clip, then sharp still photos from it in time order.
-Why we are looking: {why}. Speech near this moment (automatic transcript, may have errors): "{speech}"
+TOGETHER = 4  # moments in one request: the free Gemini limit counts requests, not their size
+LOOK_PROMPT = """These are moments from one home cooking video. Each has a number, a short clip, then sharp still photos from it in time order.
+Judge every moment on its own and answer once for each number.
 Use the stills to judge the container and how full it is, and the clip for how many times it is added.
 Compare the container with something of known size, such as her hand, a spoon or the pan. Give a range. Never hide a guess."""
 
 
-def look_closer(source, words, duration, m, folder):
-    a, b = max(0, m["t"] - 4), min(duration, m["t"] + 7)
-    start = time.time()
+def look_closer(source, words, duration, group, folder):
+    """Up to TOGETHER moments in one request."""
+    start, parts, out = time.time(), [], []
     with tempfile.TemporaryDirectory() as d:
-        clip = f"{d}/clip.mp4"
-        video.cut_clip(source, a, b, clip)
-        stills = []
-        for n, p in enumerate(video.sharpest(source, a, b, d)):
-            stills.append(folder / f"{int(m['t']):04d}-{n}.jpg")
-            shutil.copy(p, stills[-1])
-        parts = [{"type": "video", "data": gemini.b64(clip), "mime_type": "video/mp4",
-                  "processing": {"type": "static", "fps": 3}}]
-        parts += [{"type": "image", "data": gemini.b64(p), "mime_type": "image/jpeg"} for p in stills]
-        parts.append({"type": "text", "text": ZOOM_PROMPT.format(why=m["why"], speech=spoken(words, a, b))})
-        used, r = gemini.best(parts, Look)
+        for n, m in enumerate(group, 1):
+            a, b = max(0, m["t"] - 4), min(duration, m["t"] + 7)
+            here = Path(d) / str(n)
+            here.mkdir()
+            video.cut_clip(source, a, b, here / "clip.mp4")
+            stills = []
+            for k, p in enumerate(video.sharpest(source, a, b, here)):
+                stills.append(folder / f"{int(m['t']):04d}-{k}.jpg")
+                shutil.copy(p, stills[-1])
+            speech = spoken(words, a, b)
+            parts.append({"type": "text", "text": f"MOMENT {n}. Why we are looking: {m['why']}. "
+                          f'Speech near it (automatic transcript, may have errors): "{speech}"'})
+            parts.append({"type": "video", "data": gemini.b64(here / "clip.mp4"), "mime_type": "video/mp4", "processing": {"type": "static", "fps": 3}})
+            parts += [{"type": "image", "data": gemini.b64(p), "mime_type": "image/jpeg"} for p in stills]
+            out.append({"time": stamp(m["t"]), "why": m["why"], "speech": speech, "hint": m["hint"]})
+        parts.append({"type": "text", "text": LOOK_PROMPT})
+        used, found = gemini.best(parts, list[Look])
+    found = {f["moment"]: f for f in found}
+    for n, o in enumerate(out, 1):
+        o.update(found.get(n, {}), model=used)
         if used == gemini.FAST:
-            r["confidence"] = "low"  # the fast model misjudged amounts in our tests
-    log(f"look closer {stamp(m['t'])} {time.time() - start:.0f}s: {r.get('ingredient')} | {r.get('estimate')} | {r.get('confidence')}")
-    return {"time": stamp(m["t"]), "why": m["why"], "speech": spoken(words, a, b), "hint": m["hint"], "model": used,
-            "photos": [p.name for p in stills], **r}
+            o["confidence"] = "low"  # the fast model misjudged amounts in our tests
+        log(f"look closer {o['time']}: {o.get('ingredient')} | {o.get('estimate')} | {o.get('confidence')}")
+    log(f"{len(group)} moments in {time.time() - start:.0f}s")
+    return out
 
 
 # ---------- second listen where numbers are spoken ----------
