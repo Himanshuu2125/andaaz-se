@@ -70,8 +70,8 @@ def main(path, job=None, tell=lambda stage: None):
     except subprocess.CalledProcessError:
         raise CannotRead("We could not open that file as a video.") from None
     if not small.exists():  # one known format, whatever the phone or browser saved
-        # a full picture every 30 frames, so a jump to any second is quick
-        video.convert(path, web, 720, "-preset", "veryfast", "-crf", "28", "-g", "30", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart")
+        # a light file with a full picture every 2 seconds or so, so jumping around is quick on a slow connection
+        video.convert(path, web, 720, "-preset", "veryfast", "-crf", "28", "-maxrate", "1000k", "-bufsize", "2000k", "-g", "60", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart")
         video.convert(path, small, 360, "-r", "5", "-crf", "30", "-c:a", "aac", "-b:a", "48k")
     check_length(web)
     duration = video.length(web)
