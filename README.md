@@ -81,4 +81,4 @@ Videos stay in a private bucket and are opened with links that stop working afte
 
 ## AI tools used
 
-Amazon Transcribe, Google Gemini and Strands Agents run in the product. An AI coding assistant helped write the code. The demo film's kitchen clips, music and narrator were made with Google Gemini.
+Amazon Transcribe, Google Gemini and Strands Agents run in the product. An AI coding assistant helped write the code. The demo film's kitchen clips, music and narrator, and the sample cooking video, were made with Google Gemini.
